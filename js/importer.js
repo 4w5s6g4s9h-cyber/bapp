@@ -1056,6 +1056,10 @@ function loadCustomData() {
 /** Wist álle app-data (transacties, assets, watchlist, alerts, historie). */
 async function clearAllData() {
   for (const key of storageKeys()) if (key.startsWith('vermogen_')) localStorage.removeItem(key);
+  ASSETS.splice(0, ASSETS.length);
+  for (const collection of [MARKET.prices, MARKET.quality, MARKET.provenance, MARKET.meta]) {
+    for (const id of Object.keys(collection)) delete collection[id];
+  }
   notifyPersistentChange('clear');
   if (typeof flushAutomaticBackup === 'function') await flushAutomaticBackup();
   location.reload();

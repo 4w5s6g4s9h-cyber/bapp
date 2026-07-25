@@ -1,6 +1,6 @@
 # Kritische projectbeoordeling en verbeterplan
 
-Datum: 16 juli 2026
+Datum: 25 juli 2026
 Scope: app, hoofddoel, aannames, architectuur, code, cybersecurity, functies, tests en deployment.
 
 ## Samenvattend oordeel
@@ -24,6 +24,8 @@ Versie 22 maakt koersverversing onderdeel van de standaardruntime. CoinGecko en 
 Versie 23 corrigeert de dagelijkse doelkeuze: huidige posities en watchlist gaan vóór verkochte assets, de catalogus en brokerbeurs leveren de juiste Europese symboolsuffix en bestaande browsers proberen na de migratie onmiddellijk opnieuw. Daardoor verbruikt de app de officieel tot 25 dagelijkse calls beperkte ingebouwde Alpha Vantage-sleutel eerst voor de werkelijk aangehouden posities. Een herkende daglimiet stopt extra Alpha-calls en plant binnen zes uur een herpoging. Publieke CORS-proxy's blijven uitgesloten.
 
 Versie 24 voegt voor de lokale `file://`-app een loopback-koersbrug toe. Die luistert uitsluitend op `127.0.0.1`, accepteert alleen gevalideerde tickers en vraagt Yahoo server-side op, met de officiële Nasdaq-historieroute als sleutelvrije fallback voor Amerikaanse noteringen. Browser-CORS vormt daardoor geen blokkade meer en er is geen publieke tussenproxy nodig. De nieuwe routeringsmigratie forceert één onmiddellijke herpoging.
+
+Versie 25 verbetert de dagelijkse beheerworkflow. `localStorage` blijft de primaire opslag, maar een Chromium-browser kan na één expliciete bestandskeuze een privé-JSON-back-up koppelen. Afgeronde wijzigingen uit transacties, imports, DCA, watchlist, alerts, koershistorie en reconciliatie worden gebundeld en serieel naar dezelfde canonieke schema-4-payload geschreven; ontbrekende toestemming of een bestandsfout blokkeert de lokale boeking nooit. De watchlist staat direct onder de dashboard-KPI’s en Transacties bevat brokerspecifieke CSV-uitleg en laatste-importstatus. Asset Analyse, Backtest en Inzichten delen één hoofdmenu-item met drie toetsenbordtoegankelijke subtabs. Reconciliatie is zonder momentopname neutraal en ingeklapt, ledgerproblemen tonen hersteladvies en het persistente importverslag kan worden verborgen.
 
 ## Hoofddoel en expliciete aannames
 
@@ -58,6 +60,8 @@ bestand / ingebouwde geplande of handmatige koerscall
  kostbasis + externe flows + reconciliatie
             |
    atomaire localStorage-opslag
+            |
+ optionele gebundelde JSON-bestandsbackup
             |
  portefeuille + TWR / XIRR
             |
@@ -105,6 +109,7 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 | P1 | Geen tests of CI | 59 Node-tests, publieke-buildvalidator en afzonderlijke GitHub Actions-checks voor regressie en browser-E2E | Afgerond |
 | P1 | Kritieke gebruikersflows en schemaherstel waren niet in echte browsers getest | Synthetische Playwright-flows voor lege staat, preview zonder mutatie, schema 2/3/4, toetsenbord, analyses, netwerkgrens en service-workerupgrade in Chromium, Firefox en WebKit | Afgerond in versie 21 |
 | P1 | Legacy Pages publiceerde vanuit de repository-root en `main` had geen verplichte kwaliteitsgrens | Fail-closed artifact met 15 expliciete runtimebestanden; Pages uploadt alleen `dist/`; `test` en `browser-e2e` zijn verplichte actuele checks en force-push/verwijderen zijn geblokkeerd | Afgerond in versie 21 |
+| P1 | Een gedownloade JSON-back-up bleef niet gekoppeld en liep na iedere volgende mutatie achter | Eén expliciet gekozen File System Access-handle in IndexedDB; canonieke schema-4-payload; gebundelde seriële writes en zichtbare toestemmings-/foutstatus; lokale opslag blijft leidend | Afgerond in versie 25 voor ondersteunde Chromium-browsers |
 | P1 | Kalenderweekenden verlaagden gemengde aandelen/cryptocorrelaties kunstmatig en voedden de frontier met ongelijke observaties | Correlatie en frontier gebruiken gezamenlijke waargenomen intervallen, minimaal 60 samples en annualisatie op feitelijke observatiefrequentie; UI toont de sample | Afgerond in versie 20 |
 | P1 | Inzichten, wegingalerts en stress gebruikten verschillende noemers en stress negeerde cash | Centrale allocatieberekening inclusief cash; HHI bevat cash als bucket, alerts delen dezelfde noemer en cash blijft ongewijzigd in stress | Afgerond in versie 20 |
 | P2 | Eén dashboardrender bouwde de volledige 1.095-daagse ledger herhaaldelijk op | Portefeuille, posities, externe flows, TWR, dag-P&L en alerts kunnen dezelfde expliciete ledger hergebruiken; regressietest bewaakt één build | Afgerond in versie 20 |
@@ -113,6 +118,9 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 | P2 | Toekomstige transacties werden door indexclamping stil op vandaag verwerkt | Formulier en imports weigeren toekomstige datums; bestaande rijen worden overgeslagen met een zichtbaar ledgerprobleem | Afgerond in versie 18 |
 | P2 | Reconciliatie flagde verschillen kleiner dan de getoonde zevende decimaal | Assettolerantie gelijk aan een halve eenheid op de laatste getoonde decimaal; cash blijft ± € 0,01 | Afgerond in versie 19 |
 | P2 | Frankfurter was de enige koerscall zonder timeout | Gedeelde directe JSON-fetch met AbortController en tiensecondenlimiet | Afgerond in versie 19 |
+| P2 | Watchlist en terugkerende brokerimport waren verstopt in lange pagina’s | Watchlist direct onder dashboard-KPI’s; DEGIRO/Bitvavo-kaarten met juiste CSV-keuze, overlap/dedupe-uitleg en laatste-importstatus | Afgerond in versie 25 |
+| P2 | Asset Analyse, Backtest en Inzichten namen drie hoofdmenu-items in en deelden hun context niet | Eén Analyse-hoofditem met Asset-, Strategie- en Portefeuille-subtabs; gedeelde assetcontext en toetsenbordnavigatie | Afgerond in versie 25 |
+| P2 | Transacties mengde echte ledgerproblemen, een nog niet ingestelde reconciliatie en een blijvend importverslag | Ledgerproblemen inklapbaar met hersteladvies en boekingsfocus; reconciliatie standaard neutraal; importverslag inklapbaar en verbergbaar | Afgerond in versie 25 |
 
 ## Cybersecurity en privacy
 
@@ -128,11 +136,12 @@ Resterende risico's:
 - Een open browsertab is geen scheduler: timers kunnen worden vertraagd of gepauzeerd en stoppen volledig wanneer de app gesloten is. Gegarandeerde achtergrondverversing vereist een backend of worker.
 - Gratis Alpha Vantage-data is eindedagdata en heeft een laag dagelijks verzoekbudget; de app noemt aandelenkoersen daarom niet realtime en ververst ze automatisch hooguit dagelijks.
 - Een lokaal backupbestand is platte financiële JSON. Beveiliging daarvan ligt bij bestandssysteem, gebruiker en eventuele schijfversleuteling.
+- Automatisch schrijven naar hetzelfde backupbestand is afhankelijk van de File System Access API en blijvende browsertoestemming. Firefox/Safari en streng beheerde browserprofielen vallen terug op handmatige export; een ingetrokken recht wordt zichtbaar gemeld en tast `localStorage` niet aan.
 - Eerder verwijderde gevoelige Git-objecten kunnen nog in lokale reflogs of onbereikbare objecten bestaan. Geschiedenis opschonen is destructief en valt buiten automatische uitvoering; doe dit alleen na backup en expliciete keuze, en roteer een remote indien die objecten ooit zijn gepusht.
 
 ## Functionele evaluatie
 
-De kernworkflow — importeren, ledger opbouwen, waarderen, reconciliëren en backuppen — is nu coherent. Het dashboard telt cash mee, toont XIRR naast TWR wanneer de datakwaliteit dat toelaat en maakt fees, inkomsten en gerealiseerd resultaat zichtbaar. Interne herbalancering verandert de externe inleg niet. Een onmogelijke verkoop, transfer of split verdwijnt niet stil in de berekening maar wordt geweigerd of gemeld.
+De kernworkflow — importeren, ledger opbouwen, waarderen, reconciliëren en backuppen — is nu coherent. Het dashboard telt cash mee, toont XIRR naast TWR wanneer de datakwaliteit dat toelaat en maakt fees, inkomsten en gerealiseerd resultaat zichtbaar. De watchlist en periodieke brokerupdate staan eerder in de gebruikersstroom; analyseonderdelen vormen één herkenbare werkruimte. Interne herbalancering verandert de externe inleg niet. Een onmogelijke verkoop, transfer of split verdwijnt niet stil in de berekening maar wordt geweigerd of gemeld.
 
 Niet opgelost of bewust beperkt:
 
@@ -146,9 +155,9 @@ Niet opgelost of bewust beperkt:
 
 ## Tests en deployment
 
-De Node-regressiesuite telt na versie 24 63 tests en controleert onder meer v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies starten dezelfde marktdata op een latere systeemdatum, controleren dat de bronobservatie op haar oorspronkelijke kalenderdag blijft staan, bewaken het 1/4-daagse actualiteitsvenster en toetsen kalenderdagverschillen over zomer- en wintertijd. Toekomstige transacties worden zowel bij import als in de ledger fail-closed getest. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren en dekken onbekende richting, NL/EN-DEGIRO met veilige FX, Bitvavo-funding over losse exports, crypto-fees, transferkwaliteit, stakingrewards en dedupe. Kwantitatieve tests bewaken gezamenlijke waargenomen intervallen, minimale samplegrootte, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, positieprioriteit, Europese symboolroutering, providerlimieten, de lokale koersbrug, DCA zonder look-ahead, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
+De Node-regressiesuite telt na versie 25 64 tests en controleert onder meer de canonieke automatische-backuppayload, persistente wijzigingssignalen, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies starten dezelfde marktdata op een latere systeemdatum, controleren dat de bronobservatie op haar oorspronkelijke kalenderdag blijft staan, bewaken het 1/4-daagse actualiteitsvenster en toetsen kalenderdagverschillen over zomer- en wintertijd. Toekomstige transacties worden zowel bij import als in de ledger fail-closed getest. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren en dekken onbekende richting, NL/EN-DEGIRO met veilige FX, Bitvavo-funding over losse exports, crypto-fees, transferkwaliteit, stakingrewards en dedupe. Kwantitatieve tests bewaken gezamenlijke waargenomen intervallen, minimale samplegrootte, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, positieprioriteit, Europese symboolroutering, providerlimieten, de lokale koersbrug, DCA zonder look-ahead, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
 
-Playwright voegt vijf logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 13 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat schema-4-data na reload reconciliatie, frontier, correlatie en cashstress rendert.
+Playwright voegt vijf logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 13 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data na reload correct functioneren.
 
 GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicatievalidatie, en `browser-e2e` voor de drie browsers. Branch protection vereist beide checks op de actuele `main`, vereist opgeloste gesprekken en lineaire geschiedenis en verbiedt force-push en verwijderen. De Pages-workflow herhaalt `npm run check`, bouwt daarna een schoon artifact via een expliciete bestandsallowlist en uploadt uitsluitend `dist/`. De live deployment blijft statisch. Productie-securityheaders zijn nog steeds een hostingverantwoordelijkheid; GitHub Pages biedt daar geen projectspecifieke controle over.
 
@@ -160,4 +169,4 @@ GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicat
 4. **P2 — opslagmigratie en modulegrenzen:** IndexedDB met migraties/checksums, optionele versleutelde backup, ES-modules en expliciete provideradapters.
 5. **P2 — productiehardening en herstelproef:** eigen hosting met securityheaders, periodieke live-smokechecks, providercontracttests en een gedocumenteerde backup-/restoreoefening.
 
-Browser-E2E, een fail-closed Pages-artifact en de verplichte mergegrens zijn nu uitgevoerd. De eerstvolgende investering hoort instrumentidentiteit te zijn; dat vermindert het risico op een correcte berekening voor het verkeerde effect meer dan verdere verfijning van ML.
+Automatische bestandsbackup, browser-E2E, een fail-closed Pages-artifact en de verplichte mergegrens zijn nu uitgevoerd. De eerstvolgende investering hoort instrumentidentiteit te zijn; dat vermindert het risico op een correcte berekening voor het verkeerde effect meer dan verdere verfijning van ML.

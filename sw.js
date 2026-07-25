@@ -1,20 +1,20 @@
 /* Service worker — network-first met cache-fallback (offline-support) */
-const CACHE = 'vermogen-v24';
+const CACHE = 'vermogen-v25';
 const ASSETS = [
   '.',
   'index.html',
-  'css/style.css?v=24',
-  'js/data.js?v=24',
-  'js/ml.js?v=24',
-  'js/charts.js?v=24',
-  'js/quant.js?v=24',
-  'js/backtest.js?v=24',
-  'js/catalog.js?v=24',
-  'js/dca.js?v=24',
-  'js/importer.js?v=24',
-  'js/alerts.js?v=24',
-  'js/backup.js?v=24',
-  'js/app.js?v=24',
+  'css/style.css?v=25',
+  'js/data.js?v=25',
+  'js/ml.js?v=25',
+  'js/charts.js?v=25',
+  'js/quant.js?v=25',
+  'js/backtest.js?v=25',
+  'js/catalog.js?v=25',
+  'js/dca.js?v=25',
+  'js/importer.js?v=25',
+  'js/alerts.js?v=25',
+  'js/backup.js?v=25',
+  'js/app.js?v=25',
   'manifest.webmanifest',
   'icon.svg',
 ];

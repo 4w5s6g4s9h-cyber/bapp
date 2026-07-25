@@ -9,6 +9,7 @@ const state = {
   chartMode: 'line',        // line | candles | compare
   compareSet: new Set(),
   selectedAsset: null,
+  analysisTab: 'asset',      // asset | backtest | insights
   models: {},               // assetId -> getraind model
   training: null,
   mcTimer: null,
@@ -134,7 +135,8 @@ $$('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => {
     $$('.nav-item').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    const view = btn.dataset.view;
+    const requestedView = btn.dataset.view;
+    const view = requestedView === 'analysis' ? state.analysisTab : requestedView;
     $$('.view').forEach(v => v.classList.remove('active'));
     $(`#view-${view}`).classList.add('active');
     if (view === 'asset') renderAssetView();
@@ -145,11 +147,49 @@ $$('.nav-item').forEach(btn => {
     if (view === 'dca') renderDca();
     if (view === 'settings') renderSettings();
     if (view === 'dashboard') renderDashboard(false);
+    updateAnalysisNavigation();
     updateEmptyOverlay();
   });
 });
 
-function gotoView(view) { $(`.nav-item[data-view="${view}"]`).click(); }
+const ANALYSIS_VIEWS = new Set(['asset', 'backtest', 'insights']);
+
+function updateAnalysisNavigation() {
+  $$('.analysis-workspace-nav button').forEach(button => {
+    const active = button.dataset.analysisTarget === state.analysisTab;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+}
+
+function gotoView(view) {
+  if (ANALYSIS_VIEWS.has(view)) {
+    state.analysisTab = view;
+    $(`.nav-item[data-view="analysis"]`).click();
+    return;
+  }
+  if (view === 'analysis') {
+    $(`.nav-item[data-view="analysis"]`).click();
+    return;
+  }
+  $(`.nav-item[data-view="${view}"]`).click();
+}
+
+$$('.analysis-workspace-nav button').forEach(button => {
+  button.addEventListener('click', () => gotoView(button.dataset.analysisTarget));
+  button.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const tabs = ['asset', 'backtest', 'insights'];
+    let index = tabs.indexOf(button.dataset.analysisTarget);
+    if (event.key === 'Home') index = 0;
+    else if (event.key === 'End') index = tabs.length - 1;
+    else index = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    gotoView(tabs[index]);
+    $(`#view-${tabs[index]} .analysis-workspace-nav [data-analysis-target="${tabs[index]}"]`)?.focus();
+  });
+});
 
 /* ============================================================
    SELECTS (opnieuw opbouwen na import)
@@ -936,13 +976,17 @@ function runMonteCarlo() {
    BACKTEST
    ============================================================ */
 const btAsset = $('#bt-asset');
-btAsset.addEventListener('change', () => { runBacktest(false); });
+btAsset.addEventListener('change', () => {
+  state.selectedAsset = btAsset.value;
+  runBacktest(false);
+});
 $('#bt-threshold').addEventListener('input', () => { runBacktest(false); });
 $('#bt-play').addEventListener('click', () => runBacktest(true));
 
 function renderBacktestView() {
   if (!ASSETS.length) return;
-  if (!btAsset.value) btAsset.value = state.selectedAsset;
+  if (assetById(state.selectedAsset)) btAsset.value = state.selectedAsset;
+  else if (!btAsset.value) btAsset.value = ASSETS[0].id;
   runBacktest(false);
 }
 
@@ -1326,6 +1370,7 @@ function renderTransactions() {
     const display = transactionTableValues(tx);
     const tr = document.createElement('tr');
     tr.style.cursor = 'default';
+    tr.dataset.txId = tx.id;
     if (tx.note) tr.title = tx.note;
     tr.innerHTML = `
       <td>${fmtDate.format(new Date(tx.date))}</td>
@@ -1362,15 +1407,38 @@ function renderLedgerSummary() {
   $('#ledger-summary').innerHTML = cards.map(([label, value, tone]) => `
     <div class="ledger-stat"><span>${label}</span><b class="${tone}">${value}</b></div>`).join('');
   const issues = ledger.issues;
-  $('#ledger-issues').innerHTML = issues.length ? `
-    <div class="ledger-warning"><b>⚠ ${issues.length} boekhoudkundig aandachtspunt${issues.length > 1 ? 'en' : ''}</b>
-      <ul>${issues.map(issue => `<li>${escapeHTML(issue.message)}</li>`).join('')}</ul>
-    </div>` : '';
+  const holder = $('#ledger-issues');
+  if (!issues.length) { holder.innerHTML = ''; return; }
+  const guidance = {
+    'negative-cash': 'Controleer of een storting ontbreekt of markeer direct extern afgerekende trades correct.',
+    oversell: 'Controleer de verkochte hoeveelheid of een ontbrekende aankoop/transfer.',
+    overtransfer: 'Controleer de transferhoeveelheid of boek eerst de inkomende transfer.',
+    'split-without-position': 'Koppel de split aan een bestaande positie of corrigeer de datum.',
+    'future-transaction': 'Corrigeer de boekingsdatum; toekomstige regels tellen nog niet mee.',
+  };
+  holder.innerHTML = `
+    <details class="ledger-issues-panel">
+      <summary><span>⚠ ${issues.length} boekhoudkundig aandachtspunt${issues.length > 1 ? 'en' : ''}</span><span class="details-hint">bekijk hersteladvies</span></summary>
+      <ul>${issues.map(issue => `<li>
+        <span><b>${escapeHTML(issue.message)}</b><small>${escapeHTML(guidance[issue.code] || 'Controleer de betrokken boeking en brokerexport.')}</small></span>
+        ${issue.txId ? `<button class="btn btn-ghost btn-xs" data-ledger-tx="${escapeHTML(issue.txId)}">Toon boeking</button>` : ''}
+      </li>`).join('')}</ul>
+    </details>`;
+  holder.querySelectorAll('[data-ledger-tx]').forEach(button => {
+    button.addEventListener('click', () => {
+      const row = [...$('#tx-table tbody').rows].find(candidate => candidate.dataset.txId === button.dataset.ledgerTx);
+      if (!row) return;
+      row.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'center' });
+      row.classList.add('tx-highlight');
+      setTimeout(() => row.classList.remove('tx-highlight'), 2200);
+    });
+  });
 }
 
 function renderReconciliation() {
   const snapshot = loadReconciliation();
   const report = reconcilePortfolio(state.txs, snapshot, state.portfolio?.ledger);
+  const configured = Boolean(snapshot.date || Object.keys(snapshot.assets || {}).length || snapshot.cash !== null);
   const rows = report.rows.map(row => {
     const difference = row.difference === null ? '—' : fmtNum.format(row.difference);
     const differenceClass = row.difference === null ? 'muted' : row.balanced ? 'up' : 'down';
@@ -1390,13 +1458,25 @@ function renderReconciliation() {
   $('#recon-rows').innerHTML = rows.join('');
 
   const checked = report.checkedAt ? ` · opgeslagen ${fmtDate.format(new Date(report.checkedAt))}` : '';
-  const status = !report.complete
-    ? { className: 'pending', text: 'Vul voor alle berekende posities en cash de brokerstand in.' }
+  const status = !configured
+    ? { className: 'neutral', text: 'Nog niet ingesteld. Open deze controle alleen wanneer je de berekende stand met je broker wilt vergelijken.' }
+    : !report.complete
+      ? { className: 'pending', text: 'De momentopname is onvolledig. Vul alle berekende posities en cash in.' }
     : report.balanced
       ? { className: 'ok', text: '✓ Ledger en brokerstand sluiten volledig aan.' }
       : { className: 'error', text: 'Verschillen gevonden. Controleer ontbrekende transacties, fees, splits of transfers.' };
   $('#recon-status').className = `recon-status ${status.className}`;
   $('#recon-status').textContent = status.text + checked;
+  $('#recon-summary-status').textContent = !configured
+    ? 'Niet ingesteld · optionele controle'
+    : !report.complete
+      ? 'Momentopname onvolledig'
+      : report.balanced ? '✓ Sluit aan met brokerstand' : '⚠ Verschillen gevonden';
+  const panel = $('#reconciliation-panel');
+  if (!panel.dataset.initialized) {
+    panel.open = configured && (!report.complete || !report.balanced);
+    panel.dataset.initialized = 'true';
+  }
 }
 
 $('#recon-save').addEventListener('click', () => {
@@ -1417,6 +1497,10 @@ function renderImportReport() {
   const holder = $('#import-report');
   if (!IMPORT_REPORT || !state.txs.length) { holder.innerHTML = ''; return; }
   const r = IMPORT_REPORT;
+  const fingerprint = cleanDisplayText(r.date || `${r.txCount}-${r.assetCount}`, 80);
+  try {
+    if (sessionStorage.getItem('vermogen_import_report_dismissed_v1') === fingerprint) { holder.innerHTML = ''; return; }
+  } catch (error) { /* sessionStorage kan in privacy-modus ontbreken */ }
   const symbols = Array.isArray(r.symbols) ? r.symbols.map(normalizeAssetId).filter(Boolean).map(escapeHTML) : [];
   const histMatched = Math.max(0, Number(r.histMatched) || 0);
   const synthesized = Math.max(0, Number(r.synthesized) || 0);
@@ -1424,17 +1508,24 @@ function renderImportReport() {
   const diagnosticText = diagnostics && (diagnostics.rejectedRows || diagnostics.ignoredRows || diagnostics.assumptionCount)
     ? `<div class="ledger-warning">Importcontrole: ${Number(diagnostics.rejectedRows) || 0} afgewezen, ${Number(diagnostics.ignoredRows) || 0} genegeerd en ${Number(diagnostics.assumptionCount) || 0} expliciet geïnterpreteerd.</div>`
     : '';
+  const hasWarnings = Boolean(diagnosticText || synthesized || r.migrationWarning);
   holder.innerHTML = `
-    <div class="import-report-card">
-      <div style="font-size:17px">📥</div>
-      <div>
-        <b>Import geslaagd</b> — ${Number(r.txCount) || 0} transacties over ${Number(r.assetCount) || 0} assets (${symbols.join(', ')}).
+    <details class="import-report-card"${hasWarnings ? ' open' : ''}>
+      <summary><span>📥 <b>Laatste import</b> · ${Number(r.txCount) || 0} transacties over ${Number(r.assetCount) || 0} assets</span><span class="details-hint">details</span></summary>
+      <div class="import-report-body">
+        <p>${symbols.length ? `Assets: ${symbols.join(', ')}. ` : ''}
         ${histMatched ? `Voor ${histMatched} asset(s) is gedateerde bronhistorie uit het bestand gebruikt. ` : ''}
         ${synthesized ? `Voor ${synthesized} asset(s) is de historie gereconstrueerd rond transactiekoersen. Deze reeks is alleen voor visualisatie en uitgesloten van analyse.` : ''}
+        </p>
         ${diagnosticText}
         ${r.migrationWarning ? `<div class="ledger-warning">⚠️ ${escapeHTML(r.migrationWarning)} Ververs of herimporteer koershistorie voordat je analyses gebruikt.</div>` : ''}
+        <button class="btn btn-ghost btn-xs" id="import-report-dismiss">Verslag verbergen</button>
       </div>
-    </div>`;
+    </details>`;
+  $('#import-report-dismiss').addEventListener('click', () => {
+    try { sessionStorage.setItem('vermogen_import_report_dismissed_v1', fingerprint); } catch (error) { /* beste-effort */ }
+    holder.innerHTML = '';
+  });
 }
 
 /* ---------- import-flow ---------- */
@@ -1830,10 +1921,10 @@ let paletteSel = 0;
 function paletteCommands() {
   const cmds = [
     { icon: '▦', label: 'Ga naar Dashboard', hint: 'navigatie', run: () => gotoView('dashboard') },
-    { icon: '◉', label: 'Ga naar Asset Analyse', hint: 'navigatie', run: () => gotoView('asset') },
+    { icon: '◉', label: 'Analyse · Asset', hint: 'navigatie', run: () => gotoView('asset') },
     { icon: '⚛', label: 'Ga naar ML Lab', hint: 'navigatie', run: () => gotoView('mllab') },
-    { icon: '▶', label: 'Ga naar Backtest', hint: 'navigatie', run: () => gotoView('backtest') },
-    { icon: '◔', label: 'Ga naar Inzichten', hint: 'navigatie', run: () => gotoView('insights') },
+    { icon: '▶', label: 'Analyse · Strategie', hint: 'navigatie', run: () => gotoView('backtest') },
+    { icon: '◔', label: 'Analyse · Portefeuille', hint: 'navigatie', run: () => gotoView('insights') },
     { icon: '⇄', label: 'Ga naar Transacties', hint: 'navigatie', run: () => gotoView('transactions') },
     { icon: '＋', label: 'Nieuwe transactie', hint: 'actie', run: () => openTxModal() },
     { icon: '🧠', label: 'Train neuraal netwerk', hint: 'actie', run: () => { gotoView('mllab'); setTimeout(() => $('#btn-train').click(), 150); } },
@@ -1843,7 +1934,7 @@ function paletteCommands() {
   ];
   for (const a of ASSETS) {
     cmds.push({ icon: '◉', label: `Analyseer ${a.name} (${a.id})`, hint: a.type, run: () => { state.selectedAsset = a.id; gotoView('asset'); } });
-    cmds.push({ icon: '▶', label: `Backtest ${a.name} (${a.id})`, hint: a.type, run: () => { $('#bt-asset').value = a.id; gotoView('backtest'); } });
+    cmds.push({ icon: '▶', label: `Backtest ${a.name} (${a.id})`, hint: a.type, run: () => { state.selectedAsset = a.id; gotoView('backtest'); } });
     if (state.watchlist.has(a.id)) {
       cmds.push({ icon: '☆', label: `Stop met volgen: ${a.name} (${a.id})`, hint: 'watchlist', run: () => { state.watchlist.delete(a.id); saveWatchlist(); gotoView('dashboard'); } });
     } else {
@@ -2023,6 +2114,8 @@ function renderAfterPriceRefresh(updated) {
   const active = document.querySelector('.view.active')?.id;
   if (active === 'view-dashboard') renderDashboard(false);
   else if (active === 'view-asset') renderAssetView();
+  else if (active === 'view-backtest') renderBacktestView();
+  else if (active === 'view-insights') renderInsights();
   else if (active === 'view-settings') renderSettings();
   runAlertCheck(true);
 }
@@ -2127,6 +2220,7 @@ function refreshMarketDayBoundary() {
   const active = document.querySelector('.view.active')?.id;
   if (active === 'view-dashboard') renderDashboard(false);
   else if (active === 'view-asset') renderAssetView();
+  else if (active === 'view-backtest') renderBacktestView();
   else if (active === 'view-insights') renderInsights();
   else if (active === 'view-transactions') renderTransactions();
   else if (active === 'view-dca') renderDca();
