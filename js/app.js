@@ -1319,6 +1319,7 @@ function renderTransactions() {
   tbody.innerHTML = '';
   const sorted = [...state.txs].sort((a, b) => new Date(b.date) - new Date(a.date));
   $('#tx-count').textContent = `${sorted.length} boekingen · cash ${fmtEUR2.format(state.portfolio.cash)}`;
+  renderBrokerImportGuidance();
   for (const tx of sorted) {
     const typeUi = TX_TYPE_UI[tx.type] || { label: tx.type, className: 'tx-action' };
     const a = tx.asset ? (assetById(tx.asset) || { color: '#5c6580', id: tx.asset, name: tx.asset }) : null;
@@ -1513,8 +1514,40 @@ importPreviewApply.addEventListener('click', () => {
   apply();
 });
 
+const BROKER_IMPORT_META_KEY = 'vermogen_broker_import_meta_v1';
+
+function loadBrokerImportMeta() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BROKER_IMPORT_META_KEY)) || {};
+    const clean = {};
+    for (const broker of ['DEGIRO', 'Bitvavo']) {
+      const at = Number(raw[broker]?.at);
+      if (Number.isFinite(at) && at > 0) clean[broker] = { at, added: Math.max(0, Math.trunc(Number(raw[broker]?.added) || 0)) };
+    }
+    return clean;
+  } catch (error) { return {}; }
+}
+
+function saveBrokerImportMeta(result) {
+  const meta = loadBrokerImportMeta();
+  meta[result.bron] = { at: Date.now(), added: Math.max(0, Number(result.added) || 0) };
+  localStorage.setItem(BROKER_IMPORT_META_KEY, JSON.stringify(meta));
+}
+
+function renderBrokerImportGuidance() {
+  const holder = $('#broker-import-status');
+  if (!holder) return;
+  const meta = loadBrokerImportMeta();
+  const line = broker => meta[broker]
+    ? `${broker}: ${refreshDateTime.format(new Date(meta[broker].at))} · ${meta[broker].added} nieuw`
+    : `${broker}: nog niet geïmporteerd`;
+  holder.innerHTML = `${escapeHTML(line('DEGIRO'))}<br>${escapeHTML(line('Bitvavo'))}`;
+}
+
 function finishCSVImport(result) {
   if (!result.ok) { toast('⚠️ ' + result.error); return; }
+  saveBrokerImportMeta(result);
+  renderBrokerImportGuidance();
   const skipped = result.skippedAssets.length
     ? ` · ${result.skippedAssets.length} onbekende assets bewust overgeslagen (${result.skippedAssets.slice(0, 5).join(', ')}${result.skippedAssets.length > 5 ? '…' : ''})`
     : '';
@@ -1536,7 +1569,7 @@ function finishJSONImport(result) {
   }, 900);
 }
 
-function handleImportFile(file, returnFocus = document.activeElement) {
+function handleImportFile(file, returnFocus = document.activeElement, expectedBroker = '') {
   if (!file) return;
   if (file.size > MAX_IMPORT_BYTES) { toast('⚠️ Bestand is groter dan de veilige limiet van 8 MB'); return; }
   const reader = new FileReader();
@@ -1545,6 +1578,10 @@ function handleImportFile(file, returnFocus = document.activeElement) {
       // CSV = aanvullen (merge); JSON = volledige (her)import
       if (!state.txs.length) { toast('⚠️ CSV-import vult bestaande data aan — importeer eerst je portfolio-JSON'); return; }
       const result = importTransactionCSV(reader.result, state.txs);
+      if (expectedBroker && result.needsConfirmation && !String(result.preview?.source || '').startsWith(expectedBroker)) {
+        toast(`⚠️ Dit lijkt geen ${expectedBroker}-CSV. Kies het juiste brokerbestand.`);
+        return;
+      }
       if (result.needsConfirmation) {
         openImportPreview(result.preview, () => finishCSVImport(importTransactionCSV(reader.result, state.txs, { confirmed: true })), returnFocus);
         return;
@@ -1563,17 +1600,24 @@ function handleImportFile(file, returnFocus = document.activeElement) {
   reader.readAsText(file);
 }
 
-function openImportPicker(trigger) {
+let expectedImportBroker = '';
+function openImportPicker(trigger, broker = '') {
   importPickerReturnFocus = trigger;
+  expectedImportBroker = broker;
   $('#import-file').click();
 }
 
 $('#btn-import').addEventListener('click', event => openImportPicker(event.currentTarget));
 $('#import-file').addEventListener('change', event => {
   const returnFocus = importPickerReturnFocus || document.activeElement;
+  const broker = expectedImportBroker;
   importPickerReturnFocus = null;
-  handleImportFile(event.target.files[0], returnFocus);
+  expectedImportBroker = '';
+  handleImportFile(event.target.files[0], returnFocus, broker);
   event.target.value = '';
+});
+$$('[data-broker-import]').forEach(button => {
+  button.addEventListener('click', event => openImportPicker(event.currentTarget, event.currentTarget.dataset.brokerImport));
 });
 const dropCard = $('#tx-card');
 ['dragenter', 'dragover'].forEach(ev => dropCard.addEventListener(ev, e => {
@@ -1794,7 +1838,7 @@ function paletteCommands() {
     { icon: '＋', label: 'Nieuwe transactie', hint: 'actie', run: () => openTxModal() },
     { icon: '🧠', label: 'Train neuraal netwerk', hint: 'actie', run: () => { gotoView('mllab'); setTimeout(() => $('#btn-train').click(), 150); } },
     { icon: '⚔', label: 'Vergelijk ML-modellen (arena)', hint: 'actie', run: () => { gotoView('mllab'); setTimeout(() => $('#btn-arena').click(), 150); } },
-    { icon: '📥', label: 'Importeer portfolio (JSON)', hint: 'actie', run: () => { gotoView('transactions'); setTimeout(() => $('#import-file').click(), 150); } },
+    { icon: '📥', label: 'Importeer portfolio (JSON/CSV)', hint: 'actie', run: () => { gotoView('transactions'); setTimeout(() => openImportPicker($('#btn-import')), 150); } },
     { icon: '⚖', label: 'Toggle benchmark (vs. VWRL)', hint: 'actie', run: () => { gotoView('dashboard'); setTimeout(() => $('#btn-benchmark').click(), 100); } },
   ];
   for (const a of ASSETS) {
@@ -2230,7 +2274,7 @@ $('#set-auto-refresh').addEventListener('change', e => {
   if (!e.target.checked) toast('⏸ Automatisch verversen uitgezet');
 });
 
-$('#set-import').addEventListener('click', () => $('#import-file').click());
+$('#set-import').addEventListener('click', event => openImportPicker(event.currentTarget));
 $('#set-export').addEventListener('click', () => {
   if (!state.txs.length) { toast('⚠️ Nog geen data om te exporteren'); return; }
   exportBackup(state.txs);

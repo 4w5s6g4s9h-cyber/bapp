@@ -108,6 +108,25 @@
         </div>
       </div>
 
+      <div class="card watchlist-priority-card">
+        <div class="card-head">
+          <h2>Watchlist</h2>
+          <div class="head-controls watch-search-wrap">
+            <input type="text" id="watch-search" class="input" placeholder="🔎 Zoek asset… (naam of ticker, bv. 'philips' of NKE)" autocomplete="off" style="min-width:320px">
+            <div id="watch-suggest" class="suggest-box" style="display:none"></div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="holdings-table" id="watch-table">
+            <thead>
+              <tr><th>Asset</th><th>Koers</th><th>24u</th><th>30 dagen</th><th>90 dagen</th><th>AI-signaal</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="explain" id="watch-empty" style="display:none">Nog leeg — kies hierboven een asset om te volgen zonder te kopen. Handig voor posities die je hebt verkocht of overweegt.</p>
+      </div>
+
       <div class="grid-2-1">
         <div class="card">
           <div class="card-head">
@@ -153,24 +172,6 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <h2>Watchlist</h2>
-          <div class="head-controls watch-search-wrap">
-            <input type="text" id="watch-search" class="input" placeholder="🔎 Zoek asset… (naam of ticker, bv. 'philips' of NKE)" autocomplete="off" style="min-width:320px">
-            <div id="watch-suggest" class="suggest-box" style="display:none"></div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="holdings-table" id="watch-table">
-            <thead>
-              <tr><th>Asset</th><th>Koers</th><th>24u</th><th>30 dagen</th><th>90 dagen</th><th>AI-signaal</th><th></th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <p class="explain" id="watch-empty" style="display:none">Nog leeg — kies hierboven een asset om te volgen zonder te kopen. Handig voor posities die je hebt verkocht of overweegt.</p>
-      </div>
     </section>
 
     <!-- ===== ASSET ANALYSE ===== -->
@@ -407,6 +408,27 @@
           <button class="btn btn-primary" id="btn-new-tx2">+ Nieuwe transactie</button>
         </div>
       </header>
+      <div class="broker-update-panel" aria-labelledby="broker-update-title">
+        <div class="broker-update-head">
+          <div>
+            <h2 id="broker-update-title">Portfolio bijwerken via CSV</h2>
+            <p class="explain">Importeer gerust een overlappende of volledige periode: bekende broker-id’s en identieke economische boekingen worden overgeslagen.</p>
+          </div>
+          <div id="broker-import-status" class="broker-import-status"></div>
+        </div>
+        <div class="broker-update-grid">
+          <article class="broker-option">
+            <div><span class="broker-mark">D</span><b>DEGIRO</b></div>
+            <p>Exporteer <b>Inbox → Transacties</b> als CSV over een ruime periode. Controleer daarna hieronder de brokerstand; cash, dividend en overige rekeningmutaties kunnen aanvullende boekingen vragen.</p>
+            <button class="btn btn-ghost btn-xs" data-broker-import="DEGIRO">DEGIRO-CSV kiezen</button>
+          </article>
+          <article class="broker-option">
+            <div><span class="broker-mark bitvavo">B</span><b>Bitvavo</b></div>
+            <p>Exporteer <b>Volledige geschiedenis</b>, inclusief EUR-stortingen en opnames. Daarmee blijven trades intern afgerekend en voorkom je dubbele externe inleg.</p>
+            <button class="btn btn-ghost btn-xs" data-broker-import="Bitvavo">Bitvavo-CSV kiezen</button>
+          </article>
+        </div>
+      </div>
       <div id="import-report"></div>
       <div class="ledger-summary" id="ledger-summary"></div>
       <div id="ledger-issues"></div>
