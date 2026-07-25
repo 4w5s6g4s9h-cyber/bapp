@@ -13,6 +13,7 @@ const ASSETS = [
   'js/dca.js?v=24',
   'js/importer.js?v=24',
   'js/alerts.js?v=24',
+  'js/backup.js?v=24',
   'js/app.js?v=24',
   'manifest.webmanifest',
   'icon.svg',

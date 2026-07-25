@@ -488,6 +488,18 @@
           <button class="btn btn-ghost" id="set-export">⬇ Exporteer backup</button>
           <button class="btn btn-ghost btn-danger" id="set-clear">🗑 Alles wissen</button>
         </div>
+        <div class="backup-link-panel">
+          <div>
+            <b>Automatische JSON-back-up</b>
+            <p class="explain">Koppel één privébestand. Na een afgeronde aankoop, verkoop, import, DCA-, watchlist-, alert- of reconciliatiewijziging werkt de app dit bestand automatisch bij. Lokale browseropslag blijft de primaire opslag.</p>
+          </div>
+          <div class="settings-actions backup-actions">
+            <button class="btn btn-ghost" id="set-backup-connect">🔗 JSON-back-up koppelen</button>
+            <button class="btn btn-ghost" id="set-backup-now" disabled>Nu bijwerken</button>
+            <button class="btn btn-ghost btn-danger" id="set-backup-disconnect" hidden>Ontkoppelen</button>
+          </div>
+          <p class="backup-status muted" id="set-backup-status" role="status" aria-live="polite">Backupstatus wordt geladen…</p>
+        </div>
         <p class="explain">JSON-import vervangt portfoliodata; CSV-import (DEGIRO/Bitvavo) vult aan. Iedere route toont eerst een niet-schrijvende preview en vereist bevestiging. Een versie-4-backup bevat de volledige cashledger, assets, gedateerde koershistorie met kwaliteitsstatus, watchlist, alerts, DCA-plannen en brokerreconciliatie. Versies 2 en 3 blijven importeerbaar; hun ongedateerde koersreeksen worden uit voorzorg als gereconstrueerd gemarkeerd. <b>Let op:</b> localStorage is gekoppeld aan de website-origin en is niet versleuteld; gebruik een privéapparaat en commit of deel je backup niet.</p>
         <div id="set-data-info"></div>
       </div>
@@ -636,6 +648,7 @@
 <script src="js/dca.js?v=24"></script>
 <script src="js/importer.js?v=24"></script>
 <script src="js/alerts.js?v=24"></script>
+<script src="js/backup.js?v=24"></script>
 <script src="js/app.js?v=24"></script>
 </body>
 </html>

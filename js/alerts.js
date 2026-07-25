@@ -35,6 +35,7 @@ function loadAlerts() {
 function saveAlerts(alerts) {
   if (!Array.isArray(alerts)) throw new Error('Alerts moeten een lijst zijn.');
   localStorage.setItem(ALERT_KEY, JSON.stringify(alerts));
+  notifyPersistentChange('alerts');
 }
 
 /** Huidige waarde van een metric voor een asset. */
