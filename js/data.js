@@ -35,7 +35,7 @@ function gaussianFactory(rng) {
 
 // ---------- Assets ----------
 // Er is geen ingebouwde portfoliodata: assets komen uit een import of uit
-// een expliciete externe koersopdracht. Externe netwerkcalls zijn opt-in.
+// een externe koersopdracht. Koersnetwerk staat standaard aan en is opt-out.
 const HISTORY_DAYS = 1095; // ~3 jaar datumgrid
 const CALENDAR_DAYS_PER_YEAR = 365;
 const ANALYSIS_MIN_COVERAGE = 0.90;

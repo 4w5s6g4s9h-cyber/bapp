@@ -16,9 +16,12 @@ const BACKUP_SCHEMA_VERSION = 4;
 const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
+const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v3';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
+const STOCK_RATE_LIMIT_RETRY_MS = 6 * 60 * 60 * 1000;
 const AUTO_STOCK_BATCH_SIZE = 10;
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 const MAX_IMPORT_TRANSACTIONS = 25000;
@@ -64,7 +67,7 @@ function setNetworkConsent(enabled) {
   localStorage.setItem(NETWORK_CONSENT_KEY, enabled ? 'yes' : 'no');
 }
 
-/** Uurverversing is een afzonderlijke opt-in bovenop netwerktoestemming. */
+/** Automatische verversing is standaard actief, maar blijft uitschakelbaar. */
 function autoRefreshEnabled() {
   return localStorage.getItem(AUTO_REFRESH_KEY) === 'yes';
 }
@@ -72,6 +75,48 @@ function autoRefreshEnabled() {
 function setAutoRefreshEnabled(enabled) {
   localStorage.setItem(AUTO_REFRESH_KEY, enabled ? 'yes' : 'no');
 }
+
+/**
+ * Vanaf release 22 zijn de koersbronnen onderdeel van de standaardruntime.
+ * Deze eenmalige migratie activeert netwerk en automatisch verversen voor
+ * bestaande browsers; een latere expliciete opt-out blijft gerespecteerd.
+ */
+function initializePriceRuntimeDefaults() {
+  try {
+    if (localStorage.getItem(PRICE_RUNTIME_DEFAULTS_KEY) === 'enabled') return false;
+    localStorage.setItem(NETWORK_CONSENT_KEY, 'yes');
+    localStorage.setItem(AUTO_REFRESH_KEY, 'yes');
+    localStorage.setItem(PRICE_RUNTIME_DEFAULTS_KEY, 'enabled');
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+initializePriceRuntimeDefaults();
+
+/**
+ * Release 24 activeert ook de lokale koersbrug. Laat bestaande
+ * browsers daarom eenmalig meteen opnieuw proberen, zonder een opt-out te
+ * overschrijven.
+ */
+function initializePriceRoutingVersion() {
+  try {
+    if (localStorage.getItem(PRICE_ROUTING_VERSION_KEY) === 'enabled') return false;
+    let meta = {};
+    try { meta = JSON.parse(localStorage.getItem(PRICE_REFRESH_META_KEY)) || {}; }
+    catch (error) { meta = {}; }
+    meta.stockAttemptAt = 0;
+    meta.lastError = '';
+    localStorage.setItem(PRICE_REFRESH_META_KEY, JSON.stringify(meta));
+    localStorage.setItem(PRICE_ROUTING_VERSION_KEY, 'enabled');
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+initializePriceRoutingVersion();
 
 function validRefreshTimestamp(value) {
   const number = Number(value);
@@ -111,6 +156,11 @@ function isPriceRefreshDue(lastAttemptAt, intervalMs, now = Date.now()) {
   const current = validRefreshTimestamp(now);
   if (!last || !current || last > current + 5 * 60 * 1000) return true;
   return current - last >= intervalMs;
+}
+
+function stockRateLimitRetryAttemptAt(now = Date.now()) {
+  const current = validRefreshTimestamp(now) || Date.now();
+  return Math.max(1, current - (STOCK_AUTO_REFRESH_MS - STOCK_RATE_LIMIT_RETRY_MS));
 }
 
 // ---------- waarde-parsers ----------
@@ -781,7 +831,9 @@ function restoreBackup(root, { commit = true } = {}) {
     [LEGACY_LIVEHIST_KEY]: datedMarket ? null : JSON.stringify(state.liveHistory && typeof state.liveHistory === 'object' ? state.liveHistory : {}),
     vermogen_yahoo_v1: JSON.stringify(state.yahooMap && typeof state.yahooMap === 'object' ? state.yahooMap : {}),
     [RECONCILIATION_KEY]: reconciliation ? JSON.stringify(reconciliation) : null,
-    [NETWORK_CONSENT_KEY]: 'no',
+    [NETWORK_CONSENT_KEY]: 'yes',
+    [AUTO_REFRESH_KEY]: 'yes',
+    [PRICE_RUNTIME_DEFAULTS_KEY]: 'enabled',
   };
   if (commit) commitStorage(updates, { clearNamespace: true });
   return { ok: true, txs: transactions, report };
@@ -1337,7 +1389,7 @@ function applyLiveHistory() {
     });
     const a = assetById(id);
     if (a) {
-      if (entry.verified !== false) a.histSource = ['yahoo', 'alpha'].includes(entry.src) ? entry.src : 'live';
+      if (entry.verified !== false) a.histSource = ['yahoo', 'alpha', 'nasdaq'].includes(entry.src) ? entry.src : 'live';
       if (a.type === 'Crypto' && entry.cg) a.cg = normalizeCoinGeckoId(entry.cg) || a.cg;
     }
   }
@@ -1355,20 +1407,37 @@ function historyStatus(asset) {
   if (asset.histSource === 'live') return { label: `CoinGecko · ${suffix}`, cls };
   if (asset.histSource === 'yahoo') return { label: `Yahoo · ${suffix}`, cls };
   if (asset.histSource === 'alpha') return { label: `Alpha Vantage · ${suffix}`, cls };
+  if (asset.histSource === 'nasdaq') return { label: `Nasdaq · ${suffix}`, cls };
   if (asset.histSource === 'import') return { label: `import · ${suffix}`, cls };
   return { label: `gereconstrueerd · ${suffix}`, cls: 'muted' };
 }
 
-/** Oudste aandelen/ETF's eerst, begrensd om gratis providerquota te sparen. */
+/** Huidige posities en gevolgde assets moeten vóór verkochte historie aan bod komen. */
+function priorityPriceAssetIds() {
+  const ids = new Set();
+  try {
+    for (const position of computePositions(loadTransactions())) ids.add(position.asset.id);
+  } catch (error) { /* beschadigde transacties mogen verversen niet blokkeren */ }
+  try {
+    const watchlist = JSON.parse(localStorage.getItem('vermogen_watchlist_v1')) || [];
+    if (Array.isArray(watchlist)) {
+      for (const id of watchlist.map(normalizeAssetId).filter(Boolean)) ids.add(id);
+    }
+  } catch (error) { /* ongeldige watchlist negeren */ }
+  return ids;
+}
+
+/** Oudste aandelen/ETF's eerst, met portefeuilleposities als harde prioriteit. */
 function autoStockRefreshIds(now = Date.now(), limit = AUTO_STOCK_BATCH_SIZE) {
   const current = validRefreshTimestamp(now) || Date.now();
   const max = Math.max(1, Math.min(25, Math.trunc(Number(limit)) || AUTO_STOCK_BATCH_SIZE));
   const store = loadLiveHistory();
+  const priority = priorityPriceAssetIds();
   return ASSETS
     .filter(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id])
-    .map(asset => ({ id: asset.id, at: validRefreshTimestamp(store[asset.id]?.at) }))
+    .map(asset => ({ id: asset.id, at: validRefreshTimestamp(store[asset.id]?.at), priority: priority.has(asset.id) }))
     .filter(item => !item.at || current - item.at >= STOCK_AUTO_REFRESH_MS || item.at > current + 5 * 60 * 1000)
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
+    .sort((a, b) => Number(b.priority) - Number(a.priority) || a.at - b.at || a.id.localeCompare(b.id))
     .slice(0, max)
     .map(item => item.id);
 }
@@ -1415,13 +1484,17 @@ function exportBackup(txs) {
    ============================================================ */
 const YAHOO_MAP_KEY = 'vermogen_yahoo_v1'; // gevonden symbolen cachen
 const ALPHA_VANTAGE_KEY = 'vermogen_alpha_vantage_key_v1';
+// Publieke clienttoken voor de statische Pages-app. Deze waarde verleent
+// uitsluitend toegang tot de koers-API en wordt nooit in de interface getoond.
+const BUILTIN_ALPHA_VANTAGE_KEY = 'GV1CNXGZXTTL8YRS';
+let alphaVantageRateLimited = false;
 
 function alphaVantageApiKey() {
-  const key = String(localStorage.getItem(ALPHA_VANTAGE_KEY) || '').trim();
+  const key = String(localStorage.getItem(ALPHA_VANTAGE_KEY) || BUILTIN_ALPHA_VANTAGE_KEY).trim();
   return /^[A-Za-z0-9]{8,64}$/.test(key) ? key : '';
 }
 
-/** Bewaart een eigen API-sleutel alleen lokaal; een lege waarde wist hem. */
+/** Optionele lokale override; een lege waarde herstelt het ingebouwde clienttoken. */
 function setAlphaVantageApiKey(value) {
   const key = String(value || '').trim();
   if (!key) {
@@ -1480,10 +1553,42 @@ function yahooCandidates(ticker) {
   return [id, `${id}.DE`, `${id}.AS`, `${id}.MI`, `${id}.PA`, `${id}.L`];
 }
 
+const STOCK_SYMBOL_HINTS = Object.freeze({
+  ISPA: 'ISPA.DE',
+  WTAI: 'WTAI.MI',
+});
+
+const LOCAL_PRICE_BRIDGE_ORIGIN = 'http://127.0.0.1:8643';
+
+function localPriceBridgeEnabled() {
+  return typeof location !== 'undefined' && String(location.protocol || '').toLowerCase() === 'file:';
+}
+
+/** Bekende catalogus- of beursnotatie voor een geïmporteerde kale ticker. */
+function configuredStockSymbol(asset, symMap = {}) {
+  if (!asset) return '';
+  const direct = cleanDisplayText(asset.yahoo || symMap[asset.id] || '', 32).toUpperCase();
+  if (direct) return direct;
+  const catalogEntry = typeof CATALOG !== 'undefined' && Array.isArray(CATALOG)
+    ? CATALOG.find(entry => entry.id === asset.id)
+    : null;
+  const catalogSymbol = cleanDisplayText(catalogEntry?.yahoo || STOCK_SYMBOL_HINTS[asset.id] || '', 32).toUpperCase();
+  if (catalogSymbol) return catalogSymbol;
+  const venueSuffixes = {
+    XET: '.DE', XETA: '.DE', EAM: '.AS', XAMS: '.AS',
+    MIL: '.MI', MTAA: '.MI', EPA: '.PA', XPAR: '.PA', LSE: '.L', XLON: '.L',
+  };
+  const suffix = venueSuffixes[cleanDisplayText(asset.venue || '', 16).toUpperCase()];
+  return suffix ? `${asset.id}${suffix}` : asset.id;
+}
+
 async function fetchYahooChart(symbol) {
   if (!networkConsentEnabled() || typeof symbol !== 'string' || symbol.length > 32) return null;
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d`;
-  const data = await fetchJSONDirect(url);
+  const bridgeUrl = `${LOCAL_PRICE_BRIDGE_ORIGIN}/api/yahoo-chart?symbol=${encodeURIComponent(symbol)}`;
+  const data = localPriceBridgeEnabled()
+    ? await fetchJSONDirect(bridgeUrl, 18000) || await fetchJSONDirect(url)
+    : await fetchJSONDirect(url);
   const r = data?.chart?.result?.[0];
   if (!r || !Array.isArray(r.timestamp) || !Array.isArray(r.indicators?.quote?.[0]?.close)) return null;
   const closes = r.indicators.quote[0].close;
@@ -1512,7 +1617,7 @@ async function fetchYahooChart(symbol) {
     points,
     currency,
     name,
-    source: 'yahoo',
+    source: data?._vermogenSource === 'nasdaq' ? 'nasdaq' : 'yahoo',
     quotePrice: Number.isFinite(quotePrice) && quotePrice > 0 && quotePrice < 1e9 ? quotePrice : null,
     quoteAt,
   };
@@ -1558,6 +1663,11 @@ async function fetchAlphaVantageChart(symbol) {
 
   const seriesUrl = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(resolved)}&outputsize=compact&apikey=${encodeURIComponent(key)}`;
   const data = await fetchJSONDirect(seriesUrl, 12000);
+  const providerMessage = cleanDisplayText(data?.Information || data?.Note || '', 240);
+  if (/rate limit|requests per day/i.test(providerMessage)) {
+    alphaVantageRateLimited = true;
+    return null;
+  }
   const series = data?.['Time Series (Daily)'];
   if (!series || typeof series !== 'object' || Array.isArray(series)) return null;
   let priceScale = 1;
@@ -1580,13 +1690,16 @@ async function fetchAlphaVantageChart(symbol) {
  * gebruikt met sleutel eerst Alpha Vantage en probeert anders Yahoo-beurzen.
  */
 async function fetchStockHistory(onProgress, assetIds = null) {
-  const selected = Array.isArray(assetIds)
-    ? new Set(assetIds.map(normalizeAssetId).filter(Boolean))
-    : null;
-  const wanted = ASSETS.filter(a => a.type !== 'Crypto' && (!selected || selected.has(a.id)));
-  if (!networkConsentEnabled()) return { ok: false, updated: [], failed: wanted.map(a => a.id), error: 'Externe koersdata staat uit.' };
-  if (!wanted.length) return { ok: false, updated: [], failed: [] };
+  const selectedIds = Array.isArray(assetIds) ? assetIds.map(normalizeAssetId).filter(Boolean) : null;
+  const selected = selectedIds ? new Set(selectedIds) : null;
+  const selectedOrder = new Map((selectedIds || []).map((id, index) => [id, index]));
+  const wanted = ASSETS
+    .filter(a => a.type !== 'Crypto' && (!selected || selected.has(a.id)))
+    .sort((a, b) => (selectedOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (selectedOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  if (!networkConsentEnabled()) return { ok: false, updated: [], failed: wanted.map(a => a.id), rateLimited: false, error: 'Externe koersdata staat uit.' };
+  if (!wanted.length) return { ok: false, updated: [], failed: [], rateLimited: false };
   ensureCurrentMarketGrid();
+  alphaVantageRateLimited = false;
   let symMap;
   try { symMap = JSON.parse(localStorage.getItem(YAHOO_MAP_KEY)) || {}; } catch (e) { symMap = {}; }
   const store = loadLiveHistory();
@@ -1596,10 +1709,10 @@ async function fetchStockHistory(onProgress, assetIds = null) {
   for (let i = 0; i < wanted.length; i++) {
     const a = wanted[i];
     if (onProgress) onProgress(i, wanted.length, a.id);
-    const preferred = a.yahoo || symMap[a.id];
+    const preferred = configuredStockSymbol(a, symMap);
     const candidates = [...new Set(preferred ? [preferred, ...yahooCandidates(a.id)] : yahooCandidates(a.id))];
     let gotSym = preferred || a.id;
-    let got = await fetchAlphaVantageChart(gotSym);
+    let got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
     if (!got) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
@@ -1633,10 +1746,10 @@ async function fetchStockHistory(onProgress, assetIds = null) {
     await new Promise(r => setTimeout(r, got.source === 'alpha' ? 1100 : 400));
   }
   try { commitStorage({ [YAHOO_MAP_KEY]: JSON.stringify(symMap), [LIVEHIST_KEY]: JSON.stringify(store) }); }
-  catch (e) { return { ok: false, updated: [], failed: wanted.map(a => a.id), error: 'Opslaan van koersdata mislukt.' }; }
+  catch (e) { return { ok: false, updated: [], failed: wanted.map(a => a.id), rateLimited: alphaVantageRateLimited, error: 'Opslaan van koersdata mislukt.' }; }
   applyLiveHistory();
   if (onProgress) onProgress(wanted.length, wanted.length, null);
-  return { ok: updated.length > 0, updated, failed };
+  return { ok: updated.length > 0, updated, failed, rateLimited: alphaVantageRateLimited };
 }
 
 /* ============================================================

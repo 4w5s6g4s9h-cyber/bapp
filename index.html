@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.coingecko.com https://query1.finance.yahoo.com https://www.alphavantage.co https://api.frankfurter.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8643 https://api.coingecko.com https://query1.finance.yahoo.com https://www.alphavantage.co https://api.frankfurter.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
 <title>Vermogen — Beleggingen Tracker</title>
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=21">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 
@@ -56,7 +56,7 @@
           <div class="ai-status-sub" id="ai-status-text">stand-by</div>
         </div>
       </div>
-      <div class="demo-note" id="mode-note">Portfoliodata lokaal · netwerk uit</div>
+      <div class="demo-note" id="mode-note">Portfoliodata lokaal · netwerk aan</div>
     </div>
   </aside>
 
@@ -68,7 +68,7 @@
       <div class="empty-card">
         <div class="empty-icon">◈</div>
         <h2>Welkom bij Vermogen.</h2>
-        <p>Er staat nog geen data in de app. Importeer je portfolio-JSON om te beginnen. Portfoliodata wordt lokaal in deze browser opgeslagen; externe koersdata staat standaard uit.</p>
+        <p>Er staat nog geen data in de app. Importeer je portfolio-JSON om te beginnen. Portfoliodata wordt lokaal in deze browser opgeslagen; koersdata wordt automatisch via de ingebouwde bronnen ververst.</p>
         <button class="btn btn-primary" id="empty-import">⬆ Importeer portfolio-JSON</button>
         <p class="empty-hint">Je kunt het bestand ook hierheen slepen.</p>
       </div>
@@ -477,7 +477,7 @@
       <header class="view-header">
         <div>
           <h1>Instellingen</h1>
-          <p class="subtitle">Portfoliodata lokaal; externe koerscalls alleen na toestemming</p>
+          <p class="subtitle">Portfoliodata lokaal; koersbronnen ingebouwd en automatisch actief</p>
         </div>
       </header>
 
@@ -493,26 +493,19 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>🔐 Privacy en netwerk</h2></div>
+        <div class="card-head"><h2>📡 Koersbronnen en netwerk</h2></div>
         <label class="consent-row" for="set-network-consent">
           <input type="checkbox" id="set-network-consent">
-          <span><b>Externe koersdata toestaan</b><br><span class="explain">Stuurt uitsluitend assetzoektermen, tickers of externe asset-id's naar CoinGecko, Yahoo Finance, de optionele Alpha Vantage-fallback en zo nodig Frankfurter voor EUR-wisselkoersen. Transacties, aantallen en portefeuillewaarden worden niet meegestuurd. Staat standaard uit en wordt na backupherstel opnieuw uitgezet.</span></span>
+          <span><b>Externe koersdata actief</b><br><span class="explain">Staat standaard aan. Alleen assetzoektermen, tickers of externe asset-id's gaan naar CoinGecko, Alpha Vantage, Yahoo Finance, Nasdaq en zo nodig Frankfurter voor EUR-wisselkoersen. Transacties, aantallen en portefeuillewaarden worden niet meegestuurd. Zet dit uit als je tijdelijk volledig offline wilt werken.</span></span>
         </label>
         <label class="consent-row auto-refresh-row" for="set-auto-refresh">
           <input type="checkbox" id="set-auto-refresh">
-          <span><b>Automatisch verversen zolang de app open is</b><br><span class="explain">Afzonderlijke opt-in: crypto maximaal eenmaal per uur in één CoinGecko-call; aandelen en ETF’s maximaal eenmaal per dag in kleine batches. Bij terugkeer naar een verouderde tab wordt direct gecontroleerd. Browsers kunnen timers pauzeren en er draait niets wanneer de app gesloten is.</span></span>
+          <span><b>Automatisch verversen zolang de app open is</b><br><span class="explain">Staat standaard aan: crypto maximaal eenmaal per uur in één CoinGecko-call; aandelen en ETF’s maximaal eenmaal per dag in kleine batches. Bij terugkeer naar een verouderde tab wordt direct gecontroleerd. Browsers kunnen timers pauzeren en er draait niets wanneer de app gesloten is.</span></span>
         </label>
-        <p class="refresh-status" id="set-refresh-status" role="status" aria-live="polite">Automatisch verversen staat uit.</p>
+        <p class="refresh-status" id="set-refresh-status" role="status" aria-live="polite">Automatische koersverversing wordt gestart.</p>
         <div class="api-key-setting">
-          <div>
-            <label for="set-alpha-key"><b>Alpha Vantage API-sleutel</b> <span class="tag">optionele browserfallback</span></label>
-            <p class="explain">Safari en Firefox blokkeren rechtstreekse Yahoo-calls. Een gratis eigen sleutel maakt maximaal 100 recente handelsdagen beschikbaar. De sleutel blijft alleen in deze browser, staat niet in backups en wordt uitsluitend naar Alpha Vantage gestuurd.</p>
-          </div>
-          <div class="api-key-controls">
-            <input type="password" id="set-alpha-key" class="input" autocomplete="off" spellcheck="false" placeholder="Plak hier je API-sleutel">
-            <button class="btn btn-ghost" id="set-alpha-save">Opslaan</button>
-            <a class="btn btn-ghost" href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer">Gratis sleutel aanvragen ↗</a>
-          </div>
+          <p><b>Ingebouwde providers</b> <span class="tag">geen configuratie nodig</span></p>
+          <p class="explain">Crypto gebruikt CoinGecko. Aandelen en ETF’s gebruiken eerst Alpha Vantage, daarna de lokale koersbrug met Yahoo en voor Amerikaanse noteringen Nasdaq. Vreemde valuta worden via Frankfurter naar EUR omgerekend.</p>
           <p class="explain" id="set-alpha-status"></p>
         </div>
       </div>
@@ -522,7 +515,7 @@
           <h2>📈 Koershistorie</h2>
           <button class="btn btn-primary" id="set-fetch-hist">📡 Haal bronhistorie op</button>
         </div>
-        <p class="explain">Na expliciete toestemming haalt deze knop maximaal circa drie jaar op via CoinGecko en Yahoo Finance. Met een ingestelde Alpha Vantage-sleutel gebruikt de app voor aandelen/ETF’s eerst die browservriendelijke route (maximaal 100 recente handelsdagen) en blijft Yahoo beste-effort. Vreemde valuta worden via Frankfurter naar EUR omgerekend. Dit zijn dagkoersen, geen gegarandeerde intraday-koersen. De app onderscheidt waargenomen handelsdagen, kort doorgetrokken kalenderdagen en gereconstrueerde waarden. Doorgetrokken data blijft maximaal één dag actueel voor crypto en vier dagen voor aandelen/ETF’s; daarna worden analyses geblokkeerd tot een nieuwe bronkoers beschikbaar is.</p>
+        <p class="explain">De app ververst automatisch. Met deze knop kun je direct maximaal circa drie jaar CoinGecko-historie en maximaal 100 recente Alpha Vantage-handelsdagen ophalen; Yahoo blijft een beste-effort fallback. Vreemde valuta worden via Frankfurter naar EUR omgerekend. Dit zijn dagkoersen, geen gegarandeerde intraday-koersen. De app onderscheidt waargenomen handelsdagen, kort doorgetrokken kalenderdagen en gereconstrueerde waarden. Doorgetrokken data blijft maximaal één dag actueel voor crypto en vier dagen voor aandelen/ETF’s; daarna worden analyses geblokkeerd tot een nieuwe bronkoers beschikbaar is.</p>
         <div id="hist-progress"></div>
         <div class="table-wrap">
           <table class="holdings-table" id="hist-table">
@@ -634,15 +627,15 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=21"></script>
-<script src="js/ml.js?v=21"></script>
-<script src="js/charts.js?v=21"></script>
-<script src="js/quant.js?v=21"></script>
-<script src="js/backtest.js?v=21"></script>
-<script src="js/catalog.js?v=21"></script>
-<script src="js/dca.js?v=21"></script>
-<script src="js/importer.js?v=21"></script>
-<script src="js/alerts.js?v=21"></script>
-<script src="js/app.js?v=21"></script>
+<script src="js/data.js?v=24"></script>
+<script src="js/ml.js?v=24"></script>
+<script src="js/charts.js?v=24"></script>
+<script src="js/quant.js?v=24"></script>
+<script src="js/backtest.js?v=24"></script>
+<script src="js/catalog.js?v=24"></script>
+<script src="js/dca.js?v=24"></script>
+<script src="js/importer.js?v=24"></script>
+<script src="js/alerts.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
 </body>
 </html>

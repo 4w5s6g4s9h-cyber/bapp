@@ -19,6 +19,12 @@ Versie 20 corrigeert de belangrijkste resterende vertekening in de kwantitatieve
 
 Versie 21 maakt de gebruikers- en releasegrenzen reproduceerbaar. Vijf logische Playwright-scenario's lopen in Chromium, Firefox en WebKit met synthetische data en bewaken de lege staat, fail-closed importpreview, toetsenbordfocus, schema-2/3/4-restore, kwantitatieve weergave, service-workerupgrade en de afwezigheid van onverwachte externe requests. De matrix legde een WebKit-specifiek focusverlies via de systeembestandskiezer en muisklikken bloot; modals bewaren daarom nu expliciet hun activerende element. CI heeft afzonderlijke verplichte checks voor de Node-suite en de browsermatrix. GitHub Pages bouwt niet langer vanuit de repository-root, maar publiceert uitsluitend een opnieuw gevalideerde `dist/` met 15 individueel goedgekeurde runtimebestanden. `main` vereist beide actuele checks en opgeloste reviewgesprekken; force-push en branchverwijdering zijn uitgeschakeld.
 
+Versie 22 maakt koersverversing onderdeel van de standaardruntime. CoinGecko en een Alpha Vantage-clienttoken zijn ingebouwd, netwerk en automatische verversing worden eenmalig voor bestaande browsers geactiveerd en backupherstel zet die standaard terug. De gebruiker hoeft geen sleutel meer te beheren; volledige opt-out blijft beschikbaar. Omdat GitHub Pages geen backend heeft, is het clienttoken in de statische JavaScript-bundle publiek uitleesbaar. De browsermatrix onderschept koersproviders met synthetische antwoorden, maar bewaakt dat alleen expliciet goedgekeurde provider-origins worden benaderd.
+
+Versie 23 corrigeert de dagelijkse doelkeuze: huidige posities en watchlist gaan vóór verkochte assets, de catalogus en brokerbeurs leveren de juiste Europese symboolsuffix en bestaande browsers proberen na de migratie onmiddellijk opnieuw. Daardoor verbruikt de app de officieel tot 25 dagelijkse calls beperkte ingebouwde Alpha Vantage-sleutel eerst voor de werkelijk aangehouden posities. Een herkende daglimiet stopt extra Alpha-calls en plant binnen zes uur een herpoging. Publieke CORS-proxy's blijven uitgesloten.
+
+Versie 24 voegt voor de lokale `file://`-app een loopback-koersbrug toe. Die luistert uitsluitend op `127.0.0.1`, accepteert alleen gevalideerde tickers en vraagt Yahoo server-side op, met de officiële Nasdaq-historieroute als sleutelvrije fallback voor Amerikaanse noteringen. Browser-CORS vormt daardoor geen blokkade meer en er is geen publieke tussenproxy nodig. De nieuwe routeringsmigratie forceert één onmiddellijke herpoging.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:
@@ -39,7 +45,7 @@ De scheiding in data, import, kwantitatieve analyse, ML, backtest, DCA, alerts, 
 De kerngegevensstroom is nu:
 
 ```text
-bestand / expliciete of opt-in geplande koerscall
+bestand / ingebouwde geplande of handmatige koerscall
             |
        validatie + normalisatie
             |
@@ -73,7 +79,7 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 | P0 | Backup was niet volledig herstelbaar en bewaarde marktdata niet datumvast | Backup-schema 4 omvat ledger, reconciliatie en gedateerde marktseries met kwaliteit; schema 2/3 migreert waarderingsneutraal en met onbetrouwbare legacykoersen uitgesloten van analyse | Afgerond |
 | P0 | Import kon gedeeltelijk opgeslagen toestand achterlaten | Meervoudige localStorage-mutaties hebben verificatie en rollback | Afgerond binnen localStorage-beperkingen |
 | P0 | Geïmporteerde/externe tekst kon via `innerHTML` uitvoerbaar worden | Normalisatie, HTML-escaping op dynamische hotspots, strikte kleuren/id's, CSP en gevalideerde opgeslagen regels | Afgerond voor bekende invoerpaden |
-| P0 | Privacytekst ontkende externe verzoeken; fonts en koersen gingen automatisch naar derden | Externe fonts verwijderd; koersnetwerk standaard uit; expliciete toestemming en eerlijke UI/README | Afgerond |
+| P0 | Privacytekst ontkende externe verzoeken; fonts en koersen gingen automatisch naar derden | Externe fonts verwijderd; UI/README benoemen de standaard actieve koersproviders en de volledige opt-out expliciet | Afgerond; standaard gewijzigd in versie 22 |
 | P1 | Publieke CORS-proxy's zagen tickers en vormden een supply-chain/availability-risico | Proxy's verwijderd; directe Yahoo-call faalt gesloten bij CORS | Afgerond |
 | P1 | Vreemde valuta kon bij FX-fout als EUR worden gelabeld | Asset wordt niet geregistreerd zonder geldige EUR-conversiereeks | Afgerond |
 | P1 | Model-arena normaliseerde op alle data en testte één holdout | Vier expanding-window folds; elke fold bepaalt scaler en modellen uitsluitend uit training | Afgerond |
@@ -110,7 +116,7 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 
 ## Cybersecurity en privacy
 
-Positief zijn de nul-backendarchitectuur, CSP, opt-in netwerkgrens, afwezigheid van runtime-dependencies, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De publieke-buildvalidator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane runtimebestanden naar een schone artifactmap.
+Positief zijn de nul-backendarchitectuur, CSP, zichtbare volledige netwerk-opt-out, afwezigheid van runtime-dependencies, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De publieke-buildvalidator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane runtimebestanden naar een schone artifactmap.
 
 Resterende risico's:
 
@@ -140,9 +146,9 @@ Niet opgelost of bewust beperkt:
 
 ## Tests en deployment
 
-De Node-regressiesuite telt na versie 21 59 tests en controleert onder meer v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies starten dezelfde marktdata op een latere systeemdatum, controleren dat de bronobservatie op haar oorspronkelijke kalenderdag blijft staan, bewaken het 1/4-daagse actualiteitsvenster en toetsen kalenderdagverschillen over zomer- en wintertijd. Toekomstige transacties worden zowel bij import als in de ledger fail-closed getest. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren en dekken onbekende richting, NL/EN-DEGIRO met veilige FX, Bitvavo-funding over losse exports, crypto-fees, transferkwaliteit, stakingrewards en dedupe. Kwantitatieve tests bewaken gezamenlijke waargenomen intervallen, minimale samplegrootte, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven netwerkgrenzen, DCA zonder look-ahead, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
+De Node-regressiesuite telt na versie 24 63 tests en controleert onder meer v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies starten dezelfde marktdata op een latere systeemdatum, controleren dat de bronobservatie op haar oorspronkelijke kalenderdag blijft staan, bewaken het 1/4-daagse actualiteitsvenster en toetsen kalenderdagverschillen over zomer- en wintertijd. Toekomstige transacties worden zowel bij import als in de ledger fail-closed getest. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren en dekken onbekende richting, NL/EN-DEGIRO met veilige FX, Bitvavo-funding over losse exports, crypto-fees, transferkwaliteit, stakingrewards en dedupe. Kwantitatieve tests bewaken gezamenlijke waargenomen intervallen, minimale samplegrootte, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, positieprioriteit, Europese symboolroutering, providerlimieten, de lokale koersbrug, DCA zonder look-ahead, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
 
-Playwright voegt vijf logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 13 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures, melden iedere page-/console-exception en falen op een externe netwerkrequest terwijl toestemming uitstaat. Ze bewijzen tevens dat schema-4-data na reload reconciliatie, frontier, correlatie en cashstress rendert.
+Playwright voegt vijf logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 13 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat schema-4-data na reload reconciliatie, frontier, correlatie en cashstress rendert.
 
 GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicatievalidatie, en `browser-e2e` voor de drie browsers. Branch protection vereist beide checks op de actuele `main`, vereist opgeloste gesprekken en lineaire geschiedenis en verbiedt force-push en verwijderen. De Pages-workflow herhaalt `npm run check`, bouwt daarna een schoon artifact via een expliciete bestandsallowlist en uploadt uitsluitend `dist/`. De live deployment blijft statisch. Productie-securityheaders zijn nog steeds een hostingverantwoordelijkheid; GitHub Pages biedt daar geen projectspecifieke controle over.
 

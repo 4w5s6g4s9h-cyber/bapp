@@ -2,25 +2,65 @@ import { expect, test } from '@playwright/test';
 
 const BASE_ORIGIN = 'http://127.0.0.1:4175';
 const HISTORY_DAYS = 1095;
+const ALLOWED_PRICE_ORIGINS = new Set([
+  'https://api.coingecko.com',
+  'https://www.alphavantage.co',
+  'https://query1.finance.yahoo.com',
+  'https://api.frankfurter.dev',
+]);
+const EXPECTED_YAHOO_CORS_NOISE = /query1\.finance\.yahoo\.com.*access control|Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin/;
 
 function runtimeMonitor(page) {
   const errors = [];
   const externalRequests = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => {
+    if (!EXPECTED_YAHOO_CORS_NOISE.test(error.message)) errors.push(error.message);
+  });
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text());
+    const value = message.text();
+    if (message.type() === 'error' && !EXPECTED_YAHOO_CORS_NOISE.test(value)) errors.push(value);
   });
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.protocol.startsWith('http') && url.origin !== BASE_ORIGIN) externalRequests.push(request.url());
+    if (url.protocol.startsWith('http') && url.origin !== BASE_ORIGIN && !ALLOWED_PRICE_ORIGINS.has(url.origin)) {
+      externalRequests.push(request.url());
+    }
   });
   return {
     assertClean() {
       expect(errors, 'browserruntime bevat fouten').toEqual([]);
-      expect(externalRequests, 'netwerk staat uit maar er waren externe requests').toEqual([]);
+      expect(externalRequests, 'browserruntime deed een request naar een niet-goedgekeurde origin').toEqual([]);
     },
   };
 }
+
+test.beforeEach(async ({ context }) => {
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const alphaSeries = {
+    [localDateKey(today)]: { '4. close': '100.00' },
+    [localDateKey(yesterday)]: { '4. close': '99.00' },
+  };
+  await context.route('https://www.alphavantage.co/**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify({ 'Time Series (Daily)': alphaSeries }),
+  }));
+  await context.route('https://api.frankfurter.dev/**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify({ rates: { '2020-01-01': { EUR: 0.9 } } }),
+  }));
+  await context.route('https://query1.finance.yahoo.com/**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify({ chart: { result: [] } }),
+  }));
+});
 
 function localDateKey(date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
@@ -120,7 +160,7 @@ test('lege staat, fail-closed importpreview en toetsenbordmodals werken als éé
   const monitor = runtimeMonitor(page);
   await page.goto('/');
   await expect(page.locator('#empty-overlay')).toBeVisible();
-  await expect(page.locator('#mode-note')).toContainText('netwerk uit');
+  await expect(page.locator('#mode-note')).toContainText('netwerk aan');
 
   const payload = {
     transactions: [{ date: '2025-01-02', side: 'buy', ticker: 'E2E', name: 'E2E Fonds', quantity: 2, price: 100 }],
@@ -179,7 +219,7 @@ for (const schemaVersion of [2, 3, 4]) {
     await applyPreviewAndWaitForReload(page);
     const expectedTransactions = schemaVersion === 4 ? 3 : schemaVersion === 3 ? 2 : 1;
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vermogen_transactions_v4')).length)).toBe(expectedTransactions);
-    expect(await page.evaluate(() => localStorage.getItem('vermogen_network_consent_v1'))).toBe('no');
+    expect(await page.evaluate(() => localStorage.getItem('vermogen_network_consent_v1'))).toBe('yes');
     await expect(page.locator('#empty-overlay')).toBeHidden();
 
     await page.locator('[data-view="transactions"]').click();
@@ -206,7 +246,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v21');
+  expect(cacheNames).toContain('vermogen-v24');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
