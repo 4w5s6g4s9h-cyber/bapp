@@ -207,6 +207,22 @@ h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
 .segmented.full { display: flex; }
 .segmented.full button { flex: 1; padding: 9px; }
 
+.analysis-workspace-nav {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;
+  margin: -8px 0 22px; padding: 5px; border: 1px solid var(--card-border);
+  border-radius: 14px; background: rgba(0, 0, 0, 0.22);
+}
+.analysis-workspace-nav button {
+  border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+  background: transparent; color: var(--text-2); font: 650 13px var(--font);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.analysis-workspace-nav button:hover { color: var(--text); background: var(--card); }
+.analysis-workspace-nav button.active {
+  color: #fff; background: linear-gradient(135deg, rgba(124, 107, 255, 0.82), rgba(34, 211, 238, 0.68));
+  box-shadow: 0 3px 14px rgba(124, 107, 255, 0.24);
+}
+
 .btn {
   border: none; border-radius: 12px; padding: 10px 18px;
   font: 600 13.5px var(--font); cursor: pointer;
@@ -485,12 +501,16 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 /* import */
 .drop-target.dragover { outline: 2px dashed var(--accent-2); outline-offset: -8px; background: rgba(34, 211, 238, 0.05); }
 .import-report-card {
-  display: flex; gap: 14px; align-items: flex-start;
   padding: 15px 18px; border-radius: 14px; margin-bottom: 18px;
   background: rgba(52, 211, 153, 0.07); border: 1px solid rgba(52, 211, 153, 0.3);
   font-size: 13px; line-height: 1.65; color: var(--text-2);
 }
 .import-report-card b { color: var(--text); }
+.import-report-card > summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
+.import-report-card > summary::-webkit-details-marker { display: none; }
+.import-report-body { display: grid; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid rgba(52, 211, 153, 0.18); }
+.import-report-body .btn { justify-self: start; }
+.details-hint { color: var(--text-3); font-size: 11px; white-space: nowrap; }
 
 .broker-update-panel {
   margin-bottom: 20px; padding: 18px; border: 1px solid rgba(124, 107, 255, 0.22);
@@ -525,8 +545,24 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
   color: var(--amber); font-size: 12.5px; line-height: 1.55;
 }
 .ledger-warning ul { margin: 7px 0 0 18px; color: var(--text-2); }
+.ledger-issues-panel {
+  padding: 13px 16px; margin-bottom: 18px; border-radius: 12px;
+  background: rgba(251, 191, 36, 0.07); border: 1px solid rgba(251, 191, 36, 0.28);
+}
+.ledger-issues-panel > summary { display: flex; justify-content: space-between; gap: 12px; color: var(--amber); font-size: 12.5px; cursor: pointer; list-style: none; }
+.ledger-issues-panel > summary::-webkit-details-marker { display: none; }
+.ledger-issues-panel ul { display: grid; gap: 8px; margin-top: 12px; list-style: none; }
+.ledger-issues-panel li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid rgba(251, 191, 36, 0.14); color: var(--text-2); }
+.ledger-issues-panel li small { display: block; margin-top: 3px; color: var(--text-3); line-height: 1.5; }
+.tx-highlight { outline: 2px solid var(--amber); outline-offset: -2px; background: rgba(251, 191, 36, 0.09); }
 .card-subtitle { margin-top: 4px; color: var(--text-3); font-size: 12px; }
 .reconciliation-card { border-color: rgba(34, 211, 238, 0.18); }
+.reconciliation-summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; cursor: pointer; list-style: none; }
+.reconciliation-summary::-webkit-details-marker { display: none; }
+.reconciliation-summary .card-subtitle { margin-top: 5px; }
+.details-chevron { color: var(--text-3); font-size: 20px; transition: transform 0.16s ease; }
+.reconciliation-card[open] .details-chevron { transform: rotate(180deg); }
+.reconciliation-body { margin-top: 17px; padding-top: 17px; border-top: 1px solid var(--card-border); }
 .reconciliation-table th:nth-child(n+2), .reconciliation-table td:nth-child(n+2) { text-align: right; }
 .recon-input { width: 150px; min-width: 110px; margin-left: auto; padding: 8px 10px; text-align: right; }
 .recon-status {
@@ -537,6 +573,7 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 .recon-status.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.3); }
 .recon-status.error { color: var(--red); border-color: rgba(251, 113, 133, 0.3); }
 .recon-status.pending { color: var(--amber); border-color: rgba(251, 191, 36, 0.25); }
+.recon-status.neutral { color: var(--text-3); }
 
 /* command palette */
 .palette-hint {

@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=24">
+<link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
 
@@ -24,20 +24,14 @@
       <button class="nav-item active" data-view="dashboard">
         <span class="nav-icon">▦</span> Dashboard
       </button>
-      <button class="nav-item" data-view="asset">
-        <span class="nav-icon">◉</span> Asset&nbsp;Analyse
+      <button class="nav-item" data-view="analysis">
+        <span class="nav-icon">◉</span> Analyse
       </button>
       <button class="nav-item" data-view="mllab">
         <span class="nav-icon">⚛</span> ML&nbsp;Lab
       </button>
-      <button class="nav-item" data-view="backtest">
-        <span class="nav-icon">▶</span> Backtest
-      </button>
       <button class="nav-item" data-view="dca">
         <span class="nav-icon">⟳</span> DCA-plannen
-      </button>
-      <button class="nav-item" data-view="insights">
-        <span class="nav-icon">◔</span> Inzichten
       </button>
       <button class="nav-item" data-view="transactions">
         <span class="nav-icon">⇄</span> Transacties
@@ -183,6 +177,11 @@
         </div>
         <select id="asset-select" class="select"></select>
       </header>
+      <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
+        <button class="active" data-analysis-target="asset" role="tab" aria-selected="true">◉ Asset</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+      </nav>
 
       <div class="kpi-grid four">
         <div class="kpi-card"><div class="kpi-label">Koers</div><div class="kpi-value sm" id="a-price"></div><div class="kpi-delta" id="a-day"></div><div class="kpi-freshness" id="a-price-asof"></div></div>
@@ -228,7 +227,6 @@
           <p class="subtitle">Een echt neuraal netwerk met backpropagation — geen API, alles draait lokaal.</p>
         </div>
       </header>
-
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
@@ -298,6 +296,11 @@
           <button class="btn btn-primary" id="bt-play">▶ Afspelen</button>
         </div>
       </header>
+      <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
+        <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
+        <button class="active" data-analysis-target="backtest" role="tab" aria-selected="true">▶ Strategie</button>
+        <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+      </nav>
 
       <div class="card">
         <div class="card-head">
@@ -339,6 +342,11 @@
           <p class="subtitle">Risico- en prestatie-analyse van je portefeuille</p>
         </div>
       </header>
+      <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
+        <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button class="active" data-analysis-target="insights" role="tab" aria-selected="true">◔ Portefeuille</button>
+      </nav>
 
       <div class="kpi-grid four">
         <div class="kpi-card"><div class="kpi-label">Volatiliteit (1j)</div><div class="kpi-value sm" id="i-vol"></div><div class="kpi-delta muted">portefeuille, geannualiseerd</div></div>
@@ -433,22 +441,28 @@
       <div class="ledger-summary" id="ledger-summary"></div>
       <div id="ledger-issues"></div>
 
-      <div class="card reconciliation-card">
-        <div class="card-head">
+      <details class="card reconciliation-card" id="reconciliation-panel">
+        <summary class="reconciliation-summary">
           <div>
             <h2>Reconciliatie met broker</h2>
-            <p class="card-subtitle">Vergelijk de berekende aantallen en cash met een momentopname uit je broker.</p>
+            <p class="card-subtitle" id="recon-summary-status">Nog niet ingesteld</p>
           </div>
-          <button class="btn btn-ghost btn-xs" id="recon-save">Momentopname bewaren</button>
+          <span class="details-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="reconciliation-body">
+          <div class="card-head">
+            <p class="card-subtitle">Vergelijk de berekende aantallen en cash met een momentopname uit je broker.</p>
+            <button class="btn btn-ghost btn-xs" id="recon-save">Momentopname bewaren</button>
+          </div>
+          <div class="table-wrap">
+            <table class="holdings-table reconciliation-table">
+              <thead><tr><th>Rekening / asset</th><th>Berekend</th><th>Broker</th><th>Verschil</th></tr></thead>
+              <tbody id="recon-rows"></tbody>
+            </table>
+          </div>
+          <div id="recon-status" class="recon-status"></div>
         </div>
-        <div class="table-wrap">
-          <table class="holdings-table reconciliation-table">
-            <thead><tr><th>Rekening / asset</th><th>Berekend</th><th>Broker</th><th>Verschil</th></tr></thead>
-            <tbody id="recon-rows"></tbody>
-          </table>
-        </div>
-        <div id="recon-status" class="recon-status"></div>
-      </div>
+      </details>
 
       <div class="card drop-target" id="tx-card">
         <div class="table-wrap">
@@ -661,16 +675,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=24"></script>
-<script src="js/ml.js?v=24"></script>
-<script src="js/charts.js?v=24"></script>
-<script src="js/quant.js?v=24"></script>
-<script src="js/backtest.js?v=24"></script>
-<script src="js/catalog.js?v=24"></script>
-<script src="js/dca.js?v=24"></script>
-<script src="js/importer.js?v=24"></script>
-<script src="js/alerts.js?v=24"></script>
-<script src="js/backup.js?v=24"></script>
-<script src="js/app.js?v=24"></script>
+<script src="js/data.js?v=25"></script>
+<script src="js/ml.js?v=25"></script>
+<script src="js/charts.js?v=25"></script>
+<script src="js/quant.js?v=25"></script>
+<script src="js/backtest.js?v=25"></script>
+<script src="js/catalog.js?v=25"></script>
+<script src="js/dca.js?v=25"></script>
+<script src="js/importer.js?v=25"></script>
+<script src="js/alerts.js?v=25"></script>
+<script src="js/backup.js?v=25"></script>
+<script src="js/app.js?v=25"></script>
 </body>
 </html>

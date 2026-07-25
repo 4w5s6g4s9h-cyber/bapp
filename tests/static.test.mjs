@@ -31,6 +31,10 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.ok(html.indexOf('id="watch-table"') < html.indexOf('id="portfolio-chart"'), 'watchlist hoort boven de lange dashboardgrafiek');
   assert.match(html, /data-broker-import="DEGIRO"/);
   assert.match(html, /data-broker-import="Bitvavo"/);
+  assert.equal((html.match(/data-view="analysis"/g) || []).length, 1);
+  assert.doesNotMatch(html, /data-view="(?:asset|backtest|insights)"/);
+  assert.equal((html.match(/class="analysis-workspace-nav"/g) || []).length, 3);
+  assert.match(html, /id="reconciliation-panel"/);
   assert.match(html, /crypto maximaal eenmaal per uur/);
   assert.match(app, /visibilitychange/);
   assert.match(app, /setInterval\(.*runAutomaticPriceRefresh/s);

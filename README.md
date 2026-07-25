@@ -25,14 +25,14 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 
 ## Belangrijkste functies
 
-- Dashboard met effecten én cash, zichtbare bronkoersdatums, cashflow-gecorrigeerd dagresultaat, TWR, jaarlijks geldgewogen rendement (XIRR) en watchlist.
+- Dashboard met effecten én cash, zichtbare bronkoersdatums, cashflow-gecorrigeerd dagresultaat, TWR, jaarlijks geldgewogen rendement (XIRR) en een direct onder de KPI’s zichtbare watchlist.
 - Cashledger voor koop/verkoop, storting/opname, dividend/rente, fees/belasting, splits en assettransfers. Interne trades veranderen de externe inleg niet.
 - Gemiddelde kostbasis, gerealiseerd resultaat, ledgerwaarschuwingen en brokerreconciliatie op aantallen en cash.
-- JSON-import en aanvullende DEGIRO/Bitvavo-CSV-import met een verplichte preview vóór opslag, rijdiagnostiek, fees, cash-/assettransfers, transactiededupe en rollback bij opslagfouten.
-- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar.
+- JSON-import en aanvullende DEGIRO/Bitvavo-CSV-import met brokerspecifieke exportuitleg, laatste-importstatus, verplichte preview vóór opslag, rijdiagnostiek, fees, cash-/assettransfers, transactiededupe en rollback bij opslagfouten.
+- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar. Ondersteunde Chromium-browsers kunnen daarnaast één privé-JSON-bestand koppelen dat na afgeronde wijzigingen automatisch wordt bijgewerkt.
 - Expliciete koerskwaliteit per kalenderdag: waargenomen, kort doorgetrokken of gereconstrueerd. Doorgetrokken data blijft maximaal één kalenderdag betrouwbaar voor crypto en vier voor aandelen/ETF’s. Analyses vereisen daarnaast minimaal 90% brondekking én een actuele eindwaarde.
-- Assetweergave, RSI/MACD, experimentele neurale projectie en een model-arena met vier expanding-window walk-forward-folds.
-- Backtests over 730 kalenderdagen, transactiekosten en aparte in-/out-of-sample auto-tune.
+- Eén Analyse-werkruimte met toetsenbordtoegankelijke subtabs voor assetweergave, strategie/backtest en portefeuille-inzichten. De asset- en strategiesubtab delen dezelfde gekozen asset.
+- Assetweergave met RSI/MACD en experimentele neurale projectie; daarnaast een model-arena met vier expanding-window walk-forward-folds en backtests over 730 kalenderdagen met transactiekosten en aparte in-/out-of-sample auto-tune.
 - Cashflow-gecorrigeerde volatiliteit, Sharpe en drawdown. Correlatie en Markowitz gebruiken minimaal 60 gezamenlijke werkelijk waargenomen koersintervallen, tonen hun steekproef en leiden de annualisatiefactor af uit de feitelijke observatiefrequentie.
 - Eén totale-portefeuilledefinitie voor asset- en cashwegingen, concentratie, wegingalerts en stressverlies. De frontier optimaliseert alleen het belegde deel en vermeldt expliciet dat cash erbuiten blijft.
 - DCA-plannen als lokale boekhoudautomatisering. Er worden geen echte brokerorders geplaatst; een termijn wordt pas geboekt op de eerste waargenomen koersdag vanaf de vervaldatum.
@@ -55,6 +55,8 @@ Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze c
 Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 
 `localStorage` is niet versleuteld en wordt gedeeld door pagina's op dezelfde origin. Gebruik de app daarom op een vertrouwd apparaat en host haar bij voorkeur op een eigen origin. Backupbestanden bevatten financiële data en horen niet in Git of gedeelde opslag.
+
+De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Access API. De gebruiker kiest het bestand zelf en moet na het vervallen van browserrechten opnieuw schrijftoegang geven. De bestandsreferentie staat in IndexedDB; het financiële JSON-bestand blijft onversleuteld. Zonder browserondersteuning blijven lokale opslag en handmatige export volledig beschikbaar.
 
 ## Data-integriteit
 
@@ -83,6 +85,7 @@ Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en word
 | `js/catalog.js` | Watchlistcatalogus en gevalideerde watch-only assets |
 | `js/dca.js` | DCA-plannen, historische simulatie en lokale termijnboeking |
 | `js/alerts.js` | Validatie en evaluatie van lokale alerts |
+| `js/backup.js` | Gekoppelde bestandsreferentie, toestemmingsstatus en gebundelde seriële JSON-back-up |
 | `js/charts.js` | SVG- en canvasweergaven |
 | `js/app.js` | UI-state, toegangscontroles voor analyses en interactie |
 | `sw.js` | Offline app-shellcache |
@@ -91,7 +94,7 @@ De scripts zijn klassieke browserscripts en delen bewust één globale runtime. 
 
 ## Testen en deployment
 
-`npm run check` voert 63 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, v2→v3/v3→v4-migraties, datumvaste marktdata, koersactualiteit, zomer-/wintertijdgrenzen, toekomstige boekingen, preview zonder mutatie, DEGIRO-FX, Bitvavo-funding/crypto-fees, koersprioriteit, beursnotaties, providerlimieten en de lokale koersbrug, transferkwaliteit, XIRR, reconciliatie, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
+`npm run check` voert 64 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload, v2→v3/v3→v4-migraties, datumvaste marktdata, koersactualiteit, zomer-/wintertijdgrenzen, toekomstige boekingen, preview zonder mutatie, DEGIRO-FX, Bitvavo-funding/crypto-fees, koersprioriteit, beursnotaties, providerlimieten en de lokale koersbrug, transferkwaliteit, XIRR, reconciliatie, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
 
 Installeer voor een lokale browsermatrix één keer de browsers en draai daarna alle gebruikersflows:
 
@@ -100,9 +103,9 @@ npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-De vijf logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. Die laatste check draait één keer in Chromium; over de drie browserprojecten zijn daardoor 13 tests actief en twee bewust overgeslagen.
+De vijf logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, broker-CSV-begeleiding, de Analyse-subnavigatie, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. Die laatste check draait één keer in Chromium; over de drie browserprojecten zijn daardoor 13 tests actief en twee bewust overgeslagen.
 
-GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 15 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
+GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 16 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
 
 De live app staat op [4w5s6g4s9h-cyber.github.io/bapp](https://4w5s6g4s9h-cyber.github.io/bapp/). GitHub Pages kan geen projectspecifieke securityheaders configureren; eigen hosting blijft nodig voor volledige headerhardening.
 

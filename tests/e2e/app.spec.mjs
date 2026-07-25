@@ -183,6 +183,18 @@ test('lege staat, fail-closed importpreview en toetsenbordmodals werken als éé
 
   await page.locator('[data-view="transactions"]').click();
   await expect(page.locator('#tx-table tbody')).toContainText('E2E Fonds');
+  await expect(page.locator('.broker-update-panel')).toBeVisible();
+  await expect(page.locator('#reconciliation-panel')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#recon-summary-status')).toContainText('Niet ingesteld');
+  await page.locator('[data-view="dashboard"]').click();
+
+  await page.locator('[data-view="analysis"]').click();
+  await expect(page.locator('#view-asset')).toHaveClass(/active/);
+  await page.locator('#view-asset [data-analysis-target="backtest"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view-backtest')).toHaveClass(/active/);
+  await page.locator('#view-backtest [data-analysis-target="asset"]').click();
+  await expect(page.locator('#view-asset')).toHaveClass(/active/);
   await page.locator('[data-view="dashboard"]').click();
 
   await page.locator('#btn-new-tx').click();
@@ -226,7 +238,8 @@ for (const schemaVersion of [2, 3, 4]) {
     await expect(page.locator('#tx-count')).toContainText(`${expectedTransactions} boeking`);
     if (schemaVersion === 4) {
       await expect(page.locator('#recon-status')).toContainText('sluiten volledig aan');
-      await page.locator('[data-view="insights"]').click();
+      await page.locator('[data-view="analysis"]').click();
+      await page.locator('#view-asset [data-analysis-target="insights"]').click();
       await expect(page.locator('#ef-sampling')).toContainText('730 gezamenlijke waargenomen intervallen');
       await expect(page.locator('#corr-sampling')).toContainText('730 gezamenlijke waargenomen intervallen');
       await page.locator('#stress-buttons button').first().click();
@@ -246,7 +259,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v24');
+  expect(cacheNames).toContain('vermogen-v25');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
