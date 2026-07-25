@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prices:local": "node scripts/local-price-bridge.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:chromium": "playwright test --project=chromium",

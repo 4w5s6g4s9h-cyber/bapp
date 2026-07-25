@@ -346,35 +346,97 @@ test('assettransfer zonder eigen waarde blokkeert op gereconstrueerde koerskwali
   assert.equal(result.count, 0);
 });
 
-test('netwerk staat standaard uit en veroorzaakt geen impliciete fetch', async () => {
+test('koersbronnen staan standaard aan en een expliciete opt-out voorkomt fetches', async () => {
   const rt = createRuntime(FILES);
+  assert.equal(rt.evaluate('networkConsentEnabled()'), true);
+  assert.equal(rt.evaluate('autoRefreshEnabled()'), true);
+  assert.equal(rt.storage.getItem('vermogen_price_runtime_defaults_v1'), 'enabled');
+  rt.evaluate('setNetworkConsent(false)');
   rt.evaluate(`registerAsset({ id: 'BTC', name: 'Bitcoin', type: 'Crypto' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false))`);
   const result = await rt.evaluate('fetchLivePrices()');
   assert.equal(result, null);
   assert.equal(rt.fetchCalls(), 0);
 });
 
-test('een API-sleutel opslaan schakelt netwerktoestemming niet stilzwijgend in', () => {
+test('de ingebouwde Alpha Vantage-route vereist geen handmatige sleutel', () => {
   const rt = createRuntime(FILES);
 
-  assert.equal(rt.evaluate(`setAlphaVantageApiKey('TESTKEY123456')`), true);
   assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), true);
+  rt.evaluate('setNetworkConsent(false)');
+  assert.equal(rt.evaluate(`setAlphaVantageApiKey('TESTKEY123456')`), true);
   assert.equal(rt.evaluate(`networkConsentEnabled()`), false);
 });
 
-test('automatisch verversen heeft een afzonderlijke opt-in en vaste vensters', () => {
+test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging', async () => {
+  let alphaCalls = 0;
+  const rt = createRuntime(FILES, {
+    fetchImpl: async url => {
+      const target = String(url);
+      if (target.startsWith('https://www.alphavantage.co/')) {
+        alphaCalls++;
+        return {
+          ok: true,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ Information: 'standard API rate limit is 25 requests per day' }),
+        };
+      }
+      throw new TypeError('Yahoo CORS blocked');
+    },
+  });
+  rt.evaluate(`
+    registerAsset({ id: 'ONE', name: 'One', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
+    registerAsset({ id: 'TWO', name: 'Two', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
+  `);
+
+  const result = await rt.evaluate(`fetchStockHistory(null, ['ONE', 'TWO'])`);
+  const now = 1_800_000_000_000;
+  const retryAt = rt.evaluate(`stockRateLimitRetryAttemptAt(${now})`);
+
+  assert.equal(result.rateLimited, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.failed)), ['ONE', 'TWO']);
+  assert.equal(alphaCalls, 1);
+  assert.equal(rt.evaluate(`isPriceRefreshDue(${retryAt}, STOCK_AUTO_REFRESH_MS, ${now} + STOCK_RATE_LIMIT_RETRY_MS - 1)`), false);
+  assert.equal(rt.evaluate(`isPriceRefreshDue(${retryAt}, STOCK_AUTO_REFRESH_MS, ${now} + STOCK_RATE_LIMIT_RETRY_MS)`), true);
+});
+
+test('automatisch verversen staat standaard aan, blijft uitschakelbaar en heeft vaste vensters', () => {
   const rt = createRuntime(FILES);
   const now = 1_800_000_000_000;
 
-  assert.equal(rt.evaluate('autoRefreshEnabled()'), false);
-  assert.equal(rt.evaluate('networkConsentEnabled()'), false);
-  rt.evaluate('setAutoRefreshEnabled(true)');
   assert.equal(rt.evaluate('autoRefreshEnabled()'), true);
-  assert.equal(rt.evaluate('networkConsentEnabled()'), false);
+  assert.equal(rt.evaluate('networkConsentEnabled()'), true);
+  rt.evaluate('setAutoRefreshEnabled(false)');
+  assert.equal(rt.evaluate('autoRefreshEnabled()'), false);
+  assert.equal(rt.evaluate('networkConsentEnabled()'), true);
   assert.equal(rt.evaluate(`isPriceRefreshDue(${now - 30 * 60 * 1000}, CRYPTO_AUTO_REFRESH_MS, ${now})`), false);
   assert.equal(rt.evaluate(`isPriceRefreshDue(${now - 61 * 60 * 1000}, CRYPTO_AUTO_REFRESH_MS, ${now})`), true);
   assert.equal(rt.evaluate(`isPriceRefreshDue(${now - 23 * 60 * 60 * 1000}, STOCK_AUTO_REFRESH_MS, ${now})`), false);
   assert.equal(rt.evaluate(`isPriceRefreshDue(${now - 25 * 60 * 60 * 1000}, STOCK_AUTO_REFRESH_MS, ${now})`), true);
+});
+
+test('nieuwe koersrouter probeert aandelen meteen opnieuw zonder een opt-out te wissen', () => {
+  const previousAttempt = 1_799_999_000_000;
+  const storage = new MemoryStorage({
+    vermogen_price_runtime_defaults_v1: 'enabled',
+    vermogen_network_consent_v1: 'no',
+    vermogen_auto_refresh_v1: 'no',
+    vermogen_price_refresh_meta_v1: JSON.stringify({ stockAttemptAt: previousAttempt, lastError: 'oude melding' }),
+  });
+  const rt = createRuntime(FILES, { storage });
+
+  assert.equal(rt.evaluate('networkConsentEnabled()'), false);
+  assert.equal(rt.evaluate('autoRefreshEnabled()'), false);
+  assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
+  assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
+  assert.equal(storage.getItem('vermogen_price_routing_v3'), 'enabled');
+});
+
+test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {
+  const rt = createRuntime(['js/data.js', 'js/catalog.js', 'js/importer.js']);
+
+  assert.equal(rt.evaluate(`configuredStockSymbol({ id: 'VWCE', type: 'ETF' })`), 'VWCE.DE');
+  assert.equal(rt.evaluate(`alphaVantageSymbol(configuredStockSymbol({ id: 'VWCE', type: 'ETF' }))`), 'VWCE.DEX');
+  assert.equal(rt.evaluate(`configuredStockSymbol({ id: 'ISPA', type: 'ETF' })`), 'ISPA.DE');
 });
 
 test('Yahoo accepteert geldige korte historie van een nieuwe notering', async () => {
@@ -402,6 +464,31 @@ test('Yahoo accepteert geldige korte historie van een nieuwe notering', async ()
   assert.equal(result.name, 'Nieuwe notering');
 });
 
+test('file-app gebruikt eerst de lokale koersbrug en verstuurt alleen het symbool', async () => {
+  const urls = [];
+  const rt = createRuntime(FILES, {
+    fetchImpl: async url => {
+      urls.push(String(url));
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ _vermogenSource: 'nasdaq', chart: { result: [{
+          timestamp: [1_780_000_000],
+          indicators: { quote: [{ close: [25] }] },
+          meta: { currency: 'EUR', shortName: 'Lokale koers' },
+        }] } }),
+      };
+    },
+  });
+  rt.evaluate(`location.protocol = 'file:'`);
+
+  const result = await rt.evaluate(`fetchYahooChart('SAFE.DE')`);
+
+  assert.equal(result.points.length, 1);
+  assert.equal(result.source, 'nasdaq');
+  assert.deepEqual(urls, ['http://127.0.0.1:8643/api/yahoo-chart?symbol=SAFE.DE']);
+});
+
 test('Yahoo wijst een lege koersreeks beheerst af', async () => {
   const rt = createRuntime(FILES, {
     fetchImpl: async () => ({
@@ -421,7 +508,7 @@ test('Yahoo wijst een lege koersreeks beheerst af', async () => {
   assert.equal(await rt.evaluate(`fetchYahooChart('EMPTY')`), null);
 });
 
-test('automatische dagkoersen selecteren maximaal tien oudste assets', () => {
+test('automatische dagkoersen selecteren posities vóór maximaal tien oude assets', () => {
   const now = 1_800_000_000_000;
   const stockWindow = 24 * 60 * 60 * 1000;
   const liveHistory = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
@@ -431,6 +518,9 @@ test('automatische dagkoersen selecteren maximaal tien oudste assets', () => {
   liveHistory.S01.at = now - 3 * stockWindow;
   const storage = new MemoryStorage({
     vermogen_livehist_v2: JSON.stringify(liveHistory),
+    vermogen_transactions_v4: JSON.stringify([
+      { id: 'held', date: '2026-01-01T12:00:00.000Z', type: 'buy', asset: 'S10', qty: 1, price: 100, external: true },
+    ]),
   });
   const rt = createRuntime(FILES, { storage });
   rt.evaluate(`Array.from({ length: 12 }, (_, i) => {
@@ -440,9 +530,10 @@ test('automatische dagkoersen selecteren maximaal tien oudste assets', () => {
 
   const selected = rt.evaluate(`autoStockRefreshIds(${now})`);
   assert.equal(selected.length, 10);
-  assert.equal(selected[0], 'S01');
-  assert.equal(selected[1], 'S00');
-  assert.equal(selected.includes('S10'), false);
+  assert.equal(selected[0], 'S10');
+  assert.equal(selected[1], 'S01');
+  assert.equal(selected[2], 'S00');
+  assert.equal(selected.includes('S10'), true);
   assert.equal(selected.includes('S11'), false);
 });
 
@@ -657,7 +748,7 @@ test('forward-filled marktdagen blijven carried en worden niet als waarneming ge
   });
 });
 
-test('backuprestore zet voorkeuren terug maar netwerktoestemming uit', () => {
+test('backuprestore activeert de ingebouwde koersverversing opnieuw', () => {
   const rt = createRuntime(FILES);
   const result = rt.evaluate(`(() => {
     const prices = new Array(HISTORY_DAYS).fill(100);
@@ -690,8 +781,9 @@ test('backuprestore zet voorkeuren terug maar netwerktoestemming uit', () => {
   assert.equal(result.beforeConfirm.transactions, null);
   assert.equal(result.applied.ok, true);
   assert.deepEqual(JSON.parse(rt.storage.getItem('vermogen_watchlist_v1')), ['ETF']);
-  assert.equal(rt.storage.getItem('vermogen_network_consent_v1'), 'no');
-  assert.equal(rt.storage.getItem('vermogen_auto_refresh_v1'), null);
+  assert.equal(rt.storage.getItem('vermogen_network_consent_v1'), 'yes');
+  assert.equal(rt.storage.getItem('vermogen_auto_refresh_v1'), 'yes');
+  assert.equal(rt.storage.getItem('vermogen_price_runtime_defaults_v1'), 'enabled');
   assert.equal(rt.storage.getItem('vermogen_price_refresh_meta_v1'), null);
 });
 

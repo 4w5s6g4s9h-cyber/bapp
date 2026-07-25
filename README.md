@@ -1,6 +1,6 @@
 # Vermogen — lokale beleggingstracker
 
-Vermogen is een statische browserapp voor het importeren en analyseren van een eigen portefeuille. Er is geen applicatiebackend, account of cloudsynchronisatie. Portfoliodata staat in `localStorage`; externe koersdata is standaard uitgeschakeld en vereist expliciete toestemming.
+Vermogen is een statische browserapp voor het importeren en analyseren van een eigen portefeuille. Er is geen applicatiebackend, account of cloudsynchronisatie. Portfoliodata staat in `localStorage`; de ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
 
 > Experimentele analyse, geen beleggingsadvies. Gereconstrueerde koersen worden alleen voor visualisatie gebruikt en zijn uitgesloten van ML, backtests, DCA-simulaties en risico-advies.
 
@@ -11,6 +11,8 @@ python3 -m http.server 8642
 ```
 
 Open daarna `http://localhost:8642`. Een HTTP-server is nodig voor betrouwbaar PWA- en service-workergedrag.
+
+Bij rechtstreeks openen via `file://` kan aanvullend de lokale koersbrug worden gestart met `npm run prices:local`. Die luistert uitsluitend op `127.0.0.1:8643`, ontvangt alleen een gevalideerde ticker en haalt Yahoo-data server-side op, met Nasdaq als fallback voor Amerikaanse noteringen; hierdoor is geen browserproxy of extra API-sleutel nodig.
 
 Voor ontwikkeling en controle is Node.js 20 of nieuwer nodig:
 
@@ -35,29 +37,29 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 - Eén totale-portefeuilledefinitie voor asset- en cashwegingen, concentratie, wegingalerts en stressverlies. De frontier optimaliseert alleen het belegde deel en vermeldt expliciet dat cash erbuiten blijft.
 - DCA-plannen als lokale boekhoudautomatisering. Er worden geen echte brokerorders geplaatst; een termijn wordt pas geboekt op de eerste waargenomen koersdag vanaf de vervaldatum.
 - In-app alerts; geen achtergrondserver en dus geen push wanneer de app gesloten is.
-- Afzonderlijk opt-in automatisch verversen zolang de app open is: crypto maximaal elk uur in één batch en aandelen/ETF’s maximaal dagelijks in batches van tien.
+- Standaard automatisch verversen zolang de app open is: crypto maximaal elk uur in één batch en aandelen/ETF’s maximaal dagelijks in batches van tien, waarbij huidige posities en watchlist altijd voorgaan.
 - Offline shell via een service worker die uitsluitend succesvolle same-origin-responses cachet.
 
 ## Privacy en externe data
 
-Zonder toestemming doet de app geen koersnetwerkcalls. Na het aanzetten van **Instellingen → Privacy en netwerk** kunnen uitsluitend assetzoektermen, tickers of externe asset-id's naar deze diensten gaan:
+De app gebruikt haar koersbronnen standaard automatisch. Via **Instellingen → Koersbronnen en netwerk** kunnen ze volledig worden uitgezet. Alleen assetzoektermen, tickers of externe asset-id's gaan naar deze diensten:
 
 - CoinGecko voor crypto;
 - Yahoo Finance voor aandelen en ETF's;
-- optioneel Alpha Vantage als browservriendelijke koersroute voor aandelen en ETF's;
+- Nasdaq als sleutelvrije serverfallback voor Amerikaanse aandelen;
+- Alpha Vantage als ingebouwde browservriendelijke koersroute voor aandelen en ETF's;
 - Frankfurter voor conversie naar EUR.
 
-Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Directe Yahoo-calls kunnen door browser-CORS worden geblokkeerd. In dat geval kan een eigen Alpha Vantage API-sleutel lokaal worden opgeslagen; zodra die is ingesteld probeert de app deze route eerst. De gratis API levert maximaal 100 recente handelsdagen. De sleutel wordt niet geëxporteerd in backups. Voor langere, volledige historie blijft eigen import de betrouwbare route.
+Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Alpha Vantage wordt eerst geprobeerd en levert maximaal 100 recente handelsdagen; directe Yahoo-calls blijven een beste-effort fallback die door browser-CORS kan worden geblokkeerd. De statische client bevat hiervoor een ingebouwd, publiek uitleesbaar API-clienttoken. Voor langere, volledige historie blijft eigen import de betrouwbare route.
 
-Automatisch verversen heeft een eigen schakelaar en wordt nooit stilzwijgend door netwerktoestemming geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
+Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 
 `localStorage` is niet versleuteld en wordt gedeeld door pagina's op dezelfde origin. Gebruik de app daarom op een vertrouwd apparaat en host haar bij voorkeur op een eigen origin. Backupbestanden bevatten financiële data en horen niet in Git of gedeelde opslag.
 
 ## Data-integriteit
 
 - Asset-id's, datums, getallen, reekslengtes, kleuren en externe antwoorden worden gevalideerd.
-- Een restore accepteert backup-schema 2, 3 en 4, migreert oude trades waarderingsneutraal naar ledgerschema v4 en schakelt netwerktoestemming opnieuw uit.
-- Een restore schakelt ook automatisch verversen uit en herstelt geen provider- of refreshsessievoorkeuren.
+- Een restore accepteert backup-schema 2, 3 en 4, migreert oude trades waarderingsneutraal naar ledgerschema v4 en activeert de ingebouwde koersverversing opnieuw.
 - Marktseries bewaren hun eigen begindatum en kwaliteitsstatus. Oude ongedateerde reeksen uit schema 2/3 worden fail-closed als gereconstrueerd gemigreerd, zodat een latere appstart ze niet stilzwijgend naar nieuwe kalenderdagen verschuift of in analyses laat teruglekken.
 - Iedere positie toont de datum van haar laatste waargenomen bronkoers. Een oudere waarde blijft zichtbaar voor reconstructie, maar actuele rendementen, signalen en wegingalerts worden geblokkeerd zodra de markt-afhankelijke actualiteitsgrens is verstreken.
 - Handmatige, generieke, broker- en backupimports weigeren toekomstige boekingsdatums. Een reeds lokaal aanwezige toekomstige boeking wordt niet op vandaag geklemd, maar overgeslagen en als ledgerprobleem gemeld.
@@ -74,7 +76,7 @@ Automatisch verversen heeft een eigen schakelaar en wordt nooit stilzwijgend doo
 | Bestand | Verantwoordelijkheid |
 |---|---|
 | `js/data.js` | Datumgrid, assets, koerskwaliteit, schema-v4-gebeurtenissen, cashledger, kostbasis, reconciliatie en portefeuillewaarden |
-| `js/importer.js` | JSON/CSV-import, backup/restore, atomaire opslag en opt-in koersbronnen |
+| `js/importer.js` | JSON/CSV-import, backup/restore, atomaire opslag en ingebouwde koersbronnen |
 | `js/ml.js` | Indicatoren, neuraal netwerk, walk-forward model-arena en Monte Carlo |
 | `js/quant.js` | TWR, XIRR/XNPV, correlatie, efficient frontier, benchmark en stressscenario's |
 | `js/backtest.js` | Signaalstrategieën, kosten, playback en auto-tune |
@@ -89,7 +91,7 @@ De scripts zijn klassieke browserscripts en delen bewust één globale runtime. 
 
 ## Testen en deployment
 
-`npm run check` voert 59 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, v2→v3/v3→v4-migraties, datumvaste marktdata, koersactualiteit, zomer-/wintertijdgrenzen, toekomstige boekingen, preview zonder mutatie, DEGIRO-FX, Bitvavo-funding/crypto-fees, transferkwaliteit, XIRR, reconciliatie, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
+`npm run check` voert 63 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, v2→v3/v3→v4-migraties, datumvaste marktdata, koersactualiteit, zomer-/wintertijdgrenzen, toekomstige boekingen, preview zonder mutatie, DEGIRO-FX, Bitvavo-funding/crypto-fees, koersprioriteit, beursnotaties, providerlimieten en de lokale koersbrug, transferkwaliteit, XIRR, reconciliatie, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
 
 Installeer voor een lokale browsermatrix één keer de browsers en draai daarna alle gebruikersflows:
 

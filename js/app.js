@@ -34,7 +34,7 @@ function portfolioAnalysisAvailable(positions, days = 365) {
 }
 
 function unavailableHTML(days = 365) {
-  return `<div class="palette-empty">Analyse geblokkeerd: minimaal 90% bron-gedekte koerswaarden over ${days} kalenderdagen én een recente eindkoers nodig. Importeer historie of haal die na toestemming op bij Instellingen.</div>`;
+  return `<div class="palette-empty">Analyse geblokkeerd: minimaal 90% bron-gedekte koerswaarden over ${days} kalenderdagen én een recente eindkoers nodig. Laat de automatische verversing afronden of haal de historie opnieuw op bij Instellingen.</div>`;
 }
 
 function assetFreshnessPresentation(assetId, { compact = false } = {}) {
@@ -1911,6 +1911,29 @@ function latestStoredPriceAt() {
   return Math.max(0, ...Object.values(loadLiveHistory()).map(entry => validRefreshTimestamp(entry?.at)));
 }
 
+/** Handmatige verversing probeert posities en watchlist vóór historische assets. */
+function prioritizedStockRefreshIds() {
+  const priority = new Set([
+    ...currentPositions().map(position => position.asset.id),
+    ...Array.from(state.watchlist || []),
+  ]);
+  const liveHistory = loadLiveHistory();
+  return ASSETS
+    .filter(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id])
+    .map(asset => ({ id: asset.id, priority: priority.has(asset.id), at: validRefreshTimestamp(liveHistory[asset.id]?.at) }))
+    .sort((a, b) => Number(b.priority) - Number(a.priority) || a.at - b.at || a.id.localeCompare(b.id))
+    .map(item => item.id);
+}
+
+function stockRefreshFailureMessage(result) {
+  const failed = Array.isArray(result?.failed) ? result.failed : [];
+  if (!failed.length) return '';
+  if (result?.rateLimited) {
+    return `Alpha Vantage-daglimiet bereikt; automatische herpoging binnen zes uur. Nog niet beschikbaar: ${failed.join(', ')}.`;
+  }
+  return `Dagkoers niet beschikbaar voor ${failed.join(', ')}.`;
+}
+
 function renderPriceRefreshStatus() {
   const consent = networkConsentEnabled();
   const automatic = autoRefreshEnabled();
@@ -2000,7 +2023,11 @@ async function runAutomaticPriceRefresh({ reason = 'timer', startup = false } = 
         updated.push(...stockResult.updated);
         stockSuccessAt = Date.now();
       }
-      if (stockResult.failed?.length) errors.push(`Dagkoers niet beschikbaar voor ${stockResult.failed.join(', ')}.`);
+      const stockError = stockRefreshFailureMessage(stockResult);
+      if (stockError) errors.push(stockError);
+      if (stockResult.rateLimited && stockResult.failed?.length) {
+        savePriceRefreshMeta({ stockAttemptAt: stockRateLimitRetryAttemptAt() });
+      }
     }
     savePriceRefreshMeta({
       cryptoSuccessAt,
@@ -2119,14 +2146,10 @@ function renderSettings() {
   const autoInput = $('#set-auto-refresh');
   autoInput.checked = autoRefreshEnabled();
   autoInput.disabled = !consent;
-  const alphaInput = $('#set-alpha-key');
-  const alphaKeySet = Boolean(alphaVantageApiKey());
-  if (document.activeElement !== alphaInput) alphaInput.value = alphaKeySet ? alphaVantageApiKey() : '';
-  $('#set-alpha-status').innerHTML = alphaKeySet
-    ? consent
-      ? '✅ API-sleutel opgeslagen · externe koersdata staat aan.'
-      : '⚠️ API-sleutel opgeslagen, maar <b>Externe koersdata toestaan</b> staat nog uit.'
-    : 'Geen Alpha Vantage-sleutel opgeslagen.';
+  const alphaStatus = $('#set-alpha-status');
+  if (alphaStatus) alphaStatus.innerHTML = consent
+    ? '✅ CoinGecko en Alpha Vantage zijn ingebouwd; lokaal zijn Yahoo en Nasdaq aanvullende koersroutes.'
+    : '⏸ Koersbronnen zijn handmatig uitgezet.';
   $('#set-fetch-hist').disabled = !consent;
   $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${consent ? 'aan' : 'uit'}`;
   renderPriceRefreshStatus();
@@ -2197,20 +2220,6 @@ $('#set-auto-refresh').addEventListener('change', e => {
   if (!e.target.checked) toast('⏸ Automatisch verversen uitgezet');
 });
 
-$('#set-alpha-save').addEventListener('click', () => {
-  const value = $('#set-alpha-key').value.trim();
-  if (!setAlphaVantageApiKey(value)) {
-    toast('⚠️ Ongeldige Alpha Vantage API-sleutel');
-    return;
-  }
-  renderSettings();
-  if (value && !networkConsentEnabled()) {
-    toast('🔑 Sleutel opgeslagen; zet hierboven ook Externe koersdata toestaan aan');
-  } else {
-    toast(value ? '🔑 Alpha Vantage-koersroute opgeslagen' : '🔑 Alpha Vantage-sleutel verwijderd');
-  }
-});
-
 $('#set-import').addEventListener('click', () => $('#import-file').click());
 $('#set-export').addEventListener('click', () => {
   if (!state.txs.length) { toast('⚠️ Nog geen data om te exporteren'); return; }
@@ -2231,10 +2240,11 @@ $('#set-fetch-hist').addEventListener('click', async () => {
   const prog = $('#hist-progress');
   priceRefreshBusy = true;
   const startedAt = Date.now();
+  const stockIds = prioritizedStockRefreshIds();
   try {
     savePriceRefreshMeta({
       ...(cryptoPriceTargets().length ? { cryptoAttemptAt: startedAt } : {}),
-      ...(ASSETS.some(asset => asset.type !== 'Crypto') ? { stockAttemptAt: startedAt } : {}),
+      ...(stockIds.length ? { stockAttemptAt: startedAt } : {}),
       lastError: '',
     });
     renderPriceRefreshStatus();
@@ -2242,27 +2252,29 @@ $('#set-fetch-hist').addEventListener('click', async () => {
       if (id) prog.innerHTML = `<p class="explain">📡 Crypto ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (CoinGecko)</p>`;
     });
     const stockRes = await fetchStockHistory((done, total, id) => {
-      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (Alpha Vantage / Yahoo)</p>`;
-    });
+      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (Alpha Vantage / Yahoo / Nasdaq)</p>`;
+    }, stockIds);
     const updated = [...new Set([...(cryptoRes.updated || []), ...(stockRes.updated || [])])];
     const failed = stockRes.failed || [];
+    const stockError = stockRefreshFailureMessage(stockRes);
     const finishedAt = Date.now();
     savePriceRefreshMeta({
       ...(cryptoRes.updated?.length ? { cryptoSuccessAt: finishedAt } : {}),
       ...(stockRes.updated?.length ? { stockSuccessAt: finishedAt } : {}),
+      ...(stockRes.rateLimited && failed.length ? { stockAttemptAt: stockRateLimitRetryAttemptAt(finishedAt) } : {}),
       completedAt: finishedAt,
-      lastError: failed.length ? `Dagkoers niet beschikbaar voor ${failed.join(', ')}.` : '',
+      lastError: stockError,
     });
     if (updated.length) {
       renderAfterPriceRefresh(updated);
       toast(`📈 Echte historie geladen: ${updated.length} assets`);
       prog.innerHTML = failed.length
-        ? `<p class="explain">✅ ${updated.map(escapeHTML).join(', ')} bijgewerkt. ⚠️ Niet beschikbaar via de ingestelde koersbronnen: ${failed.map(escapeHTML).join(', ')}; die blijven gereconstrueerd en zijn uitgesloten van analyse.</p>`
+        ? `<p class="explain">✅ ${updated.map(escapeHTML).join(', ')} bijgewerkt. ⚠️ ${escapeHTML(stockError)} De overige reeksen blijven gereconstrueerd en zijn uitgesloten van analyse.</p>`
         : '<p class="explain">✅ Alle assets bijgewerkt.</p>';
     } else {
-      const error = cryptoRes.error || stockRes.error || 'Geen geldige koersreeksen ontvangen.';
+      const error = cryptoRes.error || stockRes.error || stockError || 'Geen geldige koersreeksen ontvangen.';
       savePriceRefreshMeta({ completedAt: finishedAt, lastError: error });
-      toast('⚠️ Ophalen mislukt; controleer toestemming, API-sleutel of providerlimieten');
+      toast('⚠️ Ophalen mislukt; controleer je verbinding of probeer later opnieuw');
       prog.innerHTML = `<p class="explain">⚠️ ${escapeHTML(error)}</p>`;
     }
   } catch (error) {

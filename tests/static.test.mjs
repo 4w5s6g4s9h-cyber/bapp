@@ -21,6 +21,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic/);
   assert.doesNotMatch(html + sw, /\?v=11/);
   assert.match(html, /id="set-auto-refresh"/);
+  assert.doesNotMatch(html, /id="set-alpha-key"|id="set-alpha-save"/);
   assert.match(html, /id="kpi-price-asof"/);
   assert.match(html, /id="a-price-asof"/);
   assert.match(html, /id="import-preview-modal"/);

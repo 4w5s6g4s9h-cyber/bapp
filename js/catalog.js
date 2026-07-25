@@ -164,7 +164,7 @@ async function addWatchAsset(entry) {
   if (!points) {
     const fallback = alphaVantageApiKey()
       ? ''
-      : ' Yahoo blokkeert rechtstreekse browsercalls; vul bij Instellingen een Alpha Vantage API-sleutel in.';
+      : ' De ingebouwde koersbronnen leverden geen geldige reeks; probeer het later opnieuw.';
     return { ok: false, error: `Kon geen koersdata vinden voor ${entry.id}.${fallback}` };
   }
 
