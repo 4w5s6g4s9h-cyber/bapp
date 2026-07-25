@@ -377,7 +377,10 @@ function loadWatchlist() {
     return new Set(ids.filter(id => assetById(id)));
   } catch (e) { return new Set(); }
 }
-function saveWatchlist() { localStorage.setItem(WATCH_KEY, JSON.stringify([...state.watchlist])); }
+function saveWatchlist() {
+  localStorage.setItem(WATCH_KEY, JSON.stringify([...state.watchlist]));
+  notifyPersistentChange('watchlist');
+}
 
 function renderWatchlist(positions = state.positions || computePositions(state.txs, state.portfolio?.ledger)) {
   const held = new Set(positions.map(p => p.asset.id));
@@ -1518,13 +1521,19 @@ function finishCSVImport(result) {
   const transfers = result.transfers ? ` · ${result.transfers} nieuwe cash- of assettransfer${result.transfers === 1 ? '' : 's'}${result.estimatedTransfers ? ` (${result.estimatedTransfers} op een waargenomen bronkoers gewaardeerd)` : ''}` : '';
   const reclassified = result.reclassifiedTrades ? ` · ${result.reclassifiedTrades} eerdere Bitvavo-trade(s) intern geclassificeerd` : '';
   toast(`📥 ${result.bron}: ${result.added} nieuwe transacties, ${result.dedupe} al bekend${skipped}${transfers}${reclassified}`);
-  if (result.added || result.reclassifiedTrades) setTimeout(() => location.reload(), 1800);
+  if (result.added || result.reclassifiedTrades) setTimeout(async () => {
+    await flushAutomaticBackup();
+    location.reload();
+  }, 1800);
 }
 
 function finishJSONImport(result) {
   if (!result.ok) { toast('⚠️ ' + result.error); return; }
   toast(`📥 ${result.report.txCount} transacties geïmporteerd — app herstart…`);
-  setTimeout(() => location.reload(), 900);
+  setTimeout(async () => {
+    await flushAutomaticBackup();
+    location.reload();
+  }, 900);
 }
 
 function handleImportFile(file, returnFocus = document.activeElement) {
@@ -2159,6 +2168,7 @@ function renderSettings() {
   $('#set-data-info').innerHTML = state.txs.length
     ? `<p class="explain">Huidige data: <b>${state.txs.length} transacties</b> over <b>${ASSETS.length} assets</b>${importedAt}.</p>`
     : '<p class="explain">Nog geen data geïmporteerd.</p>';
+  renderAutomaticBackupStatus();
 
   // koershistorie-status
   const tbody = $('#hist-table tbody');
@@ -2225,6 +2235,18 @@ $('#set-export').addEventListener('click', () => {
   if (!state.txs.length) { toast('⚠️ Nog geen data om te exporteren'); return; }
   exportBackup(state.txs);
   toast('⬇ Backup gedownload');
+});
+$('#set-backup-connect').addEventListener('click', async () => {
+  const ok = await connectAutomaticBackup();
+  if (ok) toast('✅ Automatische JSON-back-up gekoppeld en bijgewerkt');
+});
+$('#set-backup-now').addEventListener('click', async () => {
+  const ok = await writeAutomaticBackupNow();
+  if (ok) toast('✅ JSON-back-up bijgewerkt');
+});
+$('#set-backup-disconnect').addEventListener('click', async () => {
+  await disconnectAutomaticBackup();
+  toast('JSON-back-up ontkoppeld; lokale opslag blijft actief');
 });
 $('#set-clear').addEventListener('click', () => {
   if (confirm('Alle lokale data wissen (transacties, historie, watchlist, alerts)? Dit kan niet ongedaan worden gemaakt — maak eventueel eerst een backup.')) {
@@ -2361,6 +2383,7 @@ $('#al-add').addEventListener('click', () => {
    renderen nooit de event-listeners hierboven kan blokkeren.
    ============================================================ */
 try {
+  initializeAutomaticBackup();
   loadWatchAssets();      // watch-only assets (catalogus) registreren
   state.watchlist = loadWatchlist();
   applyLiveHistory();     // eerder opgehaalde gedateerde bronhistorie toepassen

@@ -33,6 +33,7 @@ function loadDcaPlans() {
 function saveDcaPlans(plans) {
   if (!Array.isArray(plans)) throw new Error('DCA-plannen moeten een lijst zijn.');
   localStorage.setItem(DCA_KEY, JSON.stringify(plans));
+  notifyPersistentChange('dca');
 }
 
 /**

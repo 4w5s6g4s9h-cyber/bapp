@@ -26,6 +26,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="a-price-asof"/);
   assert.match(html, /id="import-preview-modal"/);
   assert.match(html, /id="import-preview-confirm"/);
+  assert.match(html, /id="set-backup-connect"/);
+  assert.match(html, /js\/backup\.js/);
   assert.match(html, /crypto maximaal eenmaal per uur/);
   assert.match(app, /visibilitychange/);
   assert.match(app, /setInterval\(.*runAutomaticPriceRefresh/s);
@@ -33,6 +35,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(app, /isFutureCalendarDate\(date\)/);
   assert.match(app, /importPortfolioJSON\(reader\.result, \{ confirmed: true \}\)/);
   assert.match(app, /importTransactionCSV\(reader\.result, state\.txs, \{ confirmed: true \}\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'js/backup.js'), 'utf8'), /showSaveFilePicker/);
   assert.match(sw, /res\.ok && res\.type === 'basic'/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8'), /corsproxy|allorigins|codetabs/i);
 });

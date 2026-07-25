@@ -48,6 +48,22 @@ const PRICE_QUALITY = Object.freeze({
 const PRICE_QUALITY_VALUES = new Set(Object.values(PRICE_QUALITY));
 const MAX_CARRY_DAYS = Object.freeze({ Crypto: 1, ETF: 4, Aandeel: 4 });
 
+// Persistente onderdelen melden hier één afgeronde wijziging. De kernopslag
+// blijft volledig bruikbaar zonder listeners; backup-sync kan zich later in
+// de klassieke scriptvolgorde veilig registreren.
+const persistentChangeListeners = new Set();
+function onPersistentChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  persistentChangeListeners.add(listener);
+  return () => persistentChangeListeners.delete(listener);
+}
+function notifyPersistentChange(reason = 'portfolio') {
+  for (const listener of persistentChangeListeners) {
+    try { listener(reason); }
+    catch (error) { /* een backup-listener mag lokale opslag nooit blokkeren */ }
+  }
+}
+
 const ASSETS = [];
 
 // ---------- Datums (lokale kalenderdagen, eindigend vandaag) ----------
@@ -490,6 +506,7 @@ function saveTransactions(txs) {
   const encoded = JSON.stringify(clean);
   localStorage.setItem(TX_KEY, encoded);
   if (localStorage.getItem(TX_KEY) !== encoded) throw new Error('Transacties konden niet betrouwbaar worden opgeslagen.');
+  notifyPersistentChange('transactions');
 }
 
 function transactionFxRate(tx) {
@@ -818,6 +835,7 @@ function saveReconciliation(snapshot) {
     clean.cash = cash;
   }
   localStorage.setItem(RECONCILIATION_KEY, JSON.stringify(clean));
+  notifyPersistentChange('reconciliation');
   return clean;
 }
 

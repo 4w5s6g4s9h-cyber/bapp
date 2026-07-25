@@ -30,6 +30,24 @@ test('identieke JSON-herimport bewaart assetdefinities en overleeft reload', () 
   assert.equal(reload.evaluate('MARKET.prices.SAFE.length'), 1095);
 });
 
+test('canonieke backup bevat transacties en meldt afgeronde opslagwijzigingen', () => {
+  const rt = createRuntime(['js/data.js', 'js/dca.js', 'js/importer.js', 'js/alerts.js'], { now: '2026-07-16T12:00:00+02:00' });
+  const result = rt.evaluate(`(() => {
+    const reasons = [];
+    onPersistentChange(reason => reasons.push(reason));
+    registerAsset({ id: 'SAVE', name: 'Save ETF', type: 'ETF' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(true));
+    saveTransactions([{ id: 'save-1', date: '2026-07-01T12:00:00.000Z', type: 'buy', asset: 'SAVE', qty: 2, price: 100, external: true }]);
+    saveReconciliation({ assets: { SAVE: 2 }, cash: 0 });
+    const payload = createBackupPayload(loadTransactions());
+    return { reasons, payload };
+  })()`);
+  assert.deepEqual([...result.reasons], ['transactions', 'reconciliation']);
+  assert.equal(result.payload.schemaVersion, 4);
+  assert.equal(result.payload.state.transactions.length, 1);
+  assert.equal(result.payload.state.assets[0].id, 'SAVE');
+  assert.equal(result.payload.state.reconciliation.assets.SAVE, 2);
+});
+
 test('geïmporteerde labels worden onschadelijk gemaakt', () => {
   const rt = createRuntime(FILES);
   const payload = JSON.stringify({

@@ -52,6 +52,7 @@ function commitStorage(updates, { clearNamespace = false } = {}) {
         throw new Error(`Verificatie van opslagkey ${key} mislukt.`);
       }
     }
+    notifyPersistentChange('storage');
   } catch (error) {
     for (const key of storageKeys()) if (key.startsWith('vermogen_')) localStorage.removeItem(key);
     for (const [key, value] of before) localStorage.setItem(key, value);
@@ -1053,8 +1054,10 @@ function loadCustomData() {
 }
 
 /** Wist álle app-data (transacties, assets, watchlist, alerts, historie). */
-function clearAllData() {
+async function clearAllData() {
   for (const key of storageKeys()) if (key.startsWith('vermogen_')) localStorage.removeItem(key);
+  notifyPersistentChange('clear');
+  if (typeof flushAutomaticBackup === 'function') await flushAutomaticBackup();
   location.reload();
 }
 
@@ -1442,12 +1445,12 @@ function autoStockRefreshIds(now = Date.now(), limit = AUTO_STOCK_BATCH_SIZE) {
     .map(item => item.id);
 }
 
-/** Exporteert alle data als downloadbare JSON (zelfde formaat als import). */
-function exportBackup(txs) {
+/** Bouwt één canonieke backup voor download én gekoppelde automatische opslag. */
+function createBackupPayload(txs) {
   ensureCurrentMarketGrid();
   const assets = ASSETS.map(a => ({ ...a }));
   const market = Object.fromEntries(ASSETS.map(a => [a.id, serializeMarketSeries(a.id)]));
-  const payload = {
+  return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     meta: {
       app: 'Vermogen', kind: 'vermogen-backup', exportedAt: new Date().toISOString(),
@@ -1467,6 +1470,11 @@ function exportBackup(txs) {
       reconciliation: loadReconciliation(),
     },
   };
+}
+
+/** Exporteert alle data als downloadbare JSON (zelfde formaat als import). */
+function exportBackup(txs) {
+  const payload = createBackupPayload(txs);
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const el = document.createElement('a');
