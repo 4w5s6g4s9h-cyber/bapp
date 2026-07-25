@@ -28,6 +28,9 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="import-preview-confirm"/);
   assert.match(html, /id="set-backup-connect"/);
   assert.match(html, /js\/backup\.js/);
+  assert.ok(html.indexOf('id="watch-table"') < html.indexOf('id="portfolio-chart"'), 'watchlist hoort boven de lange dashboardgrafiek');
+  assert.match(html, /data-broker-import="DEGIRO"/);
+  assert.match(html, /data-broker-import="Bitvavo"/);
   assert.match(html, /crypto maximaal eenmaal per uur/);
   assert.match(app, /visibilitychange/);
   assert.match(app, /setInterval\(.*runAutomaticPriceRefresh/s);

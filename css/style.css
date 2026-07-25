@@ -492,6 +492,20 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 }
 .import-report-card b { color: var(--text); }
 
+.broker-update-panel {
+  margin-bottom: 20px; padding: 18px; border: 1px solid rgba(124, 107, 255, 0.22);
+  border-radius: var(--radius); background: linear-gradient(135deg, rgba(124, 107, 255, 0.08), rgba(34, 211, 238, 0.035));
+}
+.broker-update-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+.broker-update-head .explain { margin-top: 5px; }
+.broker-import-status { color: var(--text-3); font-size: 11px; text-align: right; line-height: 1.5; }
+.broker-update-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.broker-option { padding: 14px; border: 1px solid var(--card-border); border-radius: 13px; background: rgba(0, 0, 0, 0.14); }
+.broker-option > div { display: flex; align-items: center; gap: 9px; }
+.broker-option p { color: var(--text-2); font-size: 12px; line-height: 1.6; margin: 9px 0 12px; }
+.broker-mark { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; background: #e83d51; color: white; font-size: 11px; font-weight: 800; }
+.broker-mark.bitvavo { background: #6c5ce7; }
+
 /* cashledger en brokerreconciliatie */
 .ledger-summary {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -693,4 +707,8 @@ th.sortable.sorted-desc::after { content: ' ▼'; font-size: 8px; color: var(--a
   border-radius: 14px; padding: 14px 18px;
 }
 .dca-preview-card h4 { font-size: 12px; color: var(--text-2); margin-bottom: 8px; }
-@media (max-width: 900px) { .dca-form, .dca-preview-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .dca-form, .dca-preview-grid, .broker-update-grid { grid-template-columns: 1fr; }
+  .broker-update-head { display: block; }
+  .broker-import-status { margin-top: 10px; text-align: left; }
+}
