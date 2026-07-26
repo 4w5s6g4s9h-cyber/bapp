@@ -2,6 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRuntime } from './helpers/runtime.mjs';
 
+test('portefeuillerisico gebruikt huidige gewichten en gezamenlijke waarnemingen', () => {
+  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/quant.js']);
+  const result = rt.evaluate(`(() => {
+    const q = new Array(HISTORY_DAYS).fill(PRICE_QUALITY.RECONSTRUCTED);
+    const a = new Array(HISTORY_DAYS).fill(100), b = new Array(HISTORY_DAYS).fill(80);
+    for (let i = HISTORY_DAYS - 90; i < HISTORY_DAYS; i++) {
+      q[i] = PRICE_QUALITY.OBSERVED;
+      a[i] = 100 * Math.exp(0.001 * (i - HISTORY_DAYS + 90) + 0.01 * Math.sin(i));
+      b[i] = 80 * Math.exp(0.0005 * (i - HISTORY_DAYS + 90) - 0.006 * Math.sin(i));
+    }
+    registerAsset({ id: 'A', name: 'A', type: 'Crypto' }, a, q.map(qualityIsReliable), q);
+    registerAsset({ id: 'B', name: 'B', type: 'Crypto' }, b, q.map(qualityIsReliable), q);
+    const analysis = portfolioRiskAnalysis([
+      { asset: assetById('A'), value: 600 },
+      { asset: assetById('B'), value: 300 },
+    ], 100);
+    return { available: analysis.available, samples: analysis.sampling.sampleCount, weights: analysis.weights, finite: [analysis.vol, analysis.sharpe, analysis.mdd].every(Number.isFinite) };
+  })()`);
+  assert.equal(result.available, true);
+  assert.equal(result.samples, 89);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.weights)), [0.6, 0.3]);
+  assert.equal(result.finite, true);
+});
+
 test('gezamenlijke koerssample sluit doorgetrokken beursweekenden uit', () => {
   const rt = createRuntime(['js/data.js', 'js/quant.js']);
   const result = rt.evaluate(`(() => {

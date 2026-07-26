@@ -38,6 +38,27 @@ function unavailableHTML(days = 365) {
   return `<div class="palette-empty">Analyse geblokkeerd: minimaal 90% bron-gedekte koerswaarden over ${days} kalenderdagen én een recente eindkoers nodig. Laat de automatische verversing afronden of haal de historie opnieuw op bij Instellingen.</div>`;
 }
 
+function capabilityUnavailableHTML(capability) {
+  const reason = capability?.reason || 'Onvoldoende waargenomen koersdata.';
+  const remedy = localPriceBridgeEnabled()
+    ? ' Start of controleer de lokale koersbrug en haal de bronhistorie opnieuw op bij Instellingen.'
+    : ' Open de app lokaal met de koersbrug of importeer betrouwbare historische koersdata.';
+  return `<div class="palette-empty">${escapeHTML(reason + remedy)}</div>`;
+}
+
+function eligiblePositionsFor(positions, requirement) {
+  const eligible = [], excluded = [];
+  for (const position of positions) {
+    const capability = analysisCapability(position.asset.id, requirement);
+    (capability.available ? eligible : excluded).push({ position, capability });
+  }
+  return { eligible: eligible.map(item => item.position), excluded };
+}
+
+function marketPeriodsPerYear(asset) {
+  return asset?.type === 'Crypto' ? CALENDAR_DAYS_PER_YEAR : 252;
+}
+
 function assetFreshnessPresentation(assetId, { compact = false } = {}) {
   const status = marketFreshness(assetId);
   if (!status.observedDate) {
@@ -235,7 +256,8 @@ function renderDashboard(animate = true) {
   const currentReliable = positions.every(p => isFreshPrice(p.asset.id, HISTORY_DAYS - 1));
   const dayReliable = positions.length > 0 && currentReliable
     && positions.every(p => isObservedPrice(p.asset.id, HISTORY_DAYS - 1) && isObservedPrice(p.asset.id, HISTORY_DAYS - 2));
-  const historyReliable = portfolioAnalysisAvailable(positions, 730);
+  const portfolioTail = reliablePortfolioTail(positions.map(position => position.asset.id));
+  const historyReliable = portfolioTail.fresh && portfolioTail.days >= 90;
   const totReturn = total - invested;
   const totPct = invested > 0 ? (totReturn / invested) * 100 : 0;
   const moneyWeighted = currentReliable ? portfolioXirr(state.txs, total) : null;
@@ -263,13 +285,13 @@ function renderDashboard(animate = true) {
   $('#kpi-return').textContent = currentReliable ? fmtSignedEUR(totReturn) : '—';
   const retEl = $('#kpi-return-pct');
   state.twr = twrSeries(state.txs, values, ledger);
-  const twrStartBoundary = HISTORY_DAYS - 730;
+  const twrStartBoundary = Math.max(HISTORY_DAYS - 730, portfolioTail.start);
   const twrStart = state.twr.findIndex((value, index) => index >= twrStartBoundary && value !== null);
   const twrTotal = twrStart >= 0 ? twrBetween(state.twr, twrStart, HISTORY_DAYS - 1) : null;
   const ytdIdx = MARKET.dates.findIndex(d => d.getFullYear() === new Date().getFullYear());
   const twrYtd = ytdIdx >= 0 ? twrBetween(state.twr, Math.max(ytdIdx, state.twr.findIndex(v => v !== null)), HISTORY_DAYS - 1) : null;
   if (twrTotal !== null && historyReliable) {
-    retEl.textContent = `TWR ${fmtPct(twrTotal * 100, 1)} (2j)`
+    retEl.textContent = `TWR ${fmtPct(twrTotal * 100, 1)} (${Math.min(730, portfolioTail.days)}d)`
       + (moneyWeighted !== null ? ` · XIRR ${fmtPct(moneyWeighted * 100, 1)}/jr` : '')
       + (twrYtd !== null ? ` · YTD ${fmtPct(twrYtd * 100, 1)}` : '');
     retEl.title = 'TWR corrigeert voor externe geldstromen; XIRR is het geannualiseerde geldgewogen rendement op basis van de exacte cashflowdatums.';
@@ -278,7 +300,7 @@ function renderDashboard(animate = true) {
     retEl.textContent = moneyWeighted !== null
       ? `XIRR ${fmtPct(moneyWeighted * 100, 1)}/jr`
       : currentReliable ? `${fmtPct(totPct)} t.o.v. netto-inleg` : 'historisch rendement geblokkeerd';
-    retEl.title = currentReliable ? 'XIRR gebruikt de exacte datums en omvang van externe geldstromen; onvoldoende bron-gedekte historie voor TWR.' : 'De huidige waardering bevat gereconstrueerde koersen.';
+    retEl.title = currentReliable ? `XIRR gebruikt exacte cashflowdatums; TWR vereist minimaal 90 aaneengesloten betrouwbare kalenderdagen (beschikbaar: ${portfolioTail.days}).` : 'De huidige waardering bevat gereconstrueerde koersen.';
     retEl.className = 'kpi-delta ' + (currentReliable ? (totReturn >= 0 ? 'up' : 'down') : 'muted');
   }
 
@@ -299,11 +321,13 @@ function renderPortfolioChart(positions = state.positions || []) {
   const labels = MARKET.dates.slice(start, end + 1);
   const up = slice[slice.length - 1] >= slice[0];
 
-  const reliable = portfolioAnalysisAvailable(positions, Math.min(730, end - start + 1));
+  const tail = reliablePortfolioTail(positions.map(position => position.asset.id));
+  const reliable = tail.fresh && tail.start <= start;
   const series = [{ name: reliable ? 'Portefeuille' : 'Portefeuille (deels gereconstrueerd)', color: up ? '#34d399' : '#fb7185', values: slice, fill: true, width: 2.4 }];
   if (state.showBenchmark) {
     const bench = benchmarkSeries(state.txs, 'VWCE', state.portfolio.ledger);
-    if (bench && reliable && analysisAvailable('VWCE', Math.min(730, end - start + 1))) {
+    const benchmarkCap = assetById('VWCE') ? analysisCapability('VWCE', 'strategy', { minObservations: 60 }) : null;
+    if (bench && reliable && benchmarkCap?.available) {
       series.push({ name: 'Alles-in-VWCE', color: '#fbbf24', values: bench.slice(start, end + 1), dash: '6 5', width: 1.8 });
     }
   }
@@ -333,7 +357,8 @@ $('#tf-selector').addEventListener('click', e => {
 });
 
 $('#btn-benchmark').addEventListener('click', () => {
-  if (!assetById('VWCE') || !analysisAvailable('VWCE', 730)) { toast('⚠️ Benchmark vereist minimaal 90% bron-gedekte VWCE-historie over twee jaar'); return; }
+  const capability = assetById('VWCE') ? analysisCapability('VWCE', 'strategy', { minObservations: 60 }) : null;
+  if (!capability?.available) { toast('⚠️ Benchmark vereist minimaal 60 waargenomen VWCE-koersen'); return; }
   state.showBenchmark = !state.showBenchmark;
   $('#btn-benchmark').classList.toggle('on', state.showBenchmark);
   renderPortfolioChart();
@@ -608,38 +633,38 @@ function renderAssetView() {
   const dayEl = $('#a-day');
   dayEl.textContent = day === null ? 'dagresultaat niet beschikbaar' : fmtPct(day) + ' vandaag';
   dayEl.className = 'kpi-delta ' + (day === null ? 'muted' : day >= 0 ? 'up' : 'down');
-  const reliable = analysisAvailable(asset.id, 500);
-  $('#a-vol').textContent = reliable ? (annualizedVol(prices) * 100).toFixed(1).replace('.', ',') + '%' : '—';
+  const volCap = analysisCapability(asset.id, 'volatility');
+  const rsiCap = analysisCapability(asset.id, 'rsi');
+  const macdCap = analysisCapability(asset.id, 'macd');
+  const modelCap = analysisCapability(asset.id, 'model');
+  $('#a-vol').textContent = volCap.available
+    ? (annualizedVol(volCap.sample.prices, volCap.sample.prices.length - 1, marketPeriodsPerYear(asset)) * 100).toFixed(1).replace('.', ',') + '%'
+    : '—';
 
-  const r = rsi(prices, 14);
+  const r = rsi(rsiCap.sample.prices, 14);
   const lastRsi = r[r.length - 1];
-  $('#a-rsi').textContent = reliable ? lastRsi.toFixed(0) : '—';
+  $('#a-rsi').textContent = rsiCap.available ? lastRsi.toFixed(0) : '—';
   const rsiLabel = $('#a-rsi-label');
-  rsiLabel.textContent = reliable ? (lastRsi > 70 ? 'overbought' : lastRsi < 30 ? 'oversold' : 'neutraal') : historyCoverageLabel(asset.id, 500);
-  rsiLabel.className = 'kpi-delta ' + (reliable && lastRsi > 70 ? 'down' : reliable && lastRsi < 30 ? 'up' : 'muted');
+  rsiLabel.textContent = rsiCap.available
+    ? `${lastRsi > 70 ? 'overbought' : lastRsi < 30 ? 'oversold' : 'neutraal'} · ${rsiCap.sample.count} waarnemingen`
+    : `${rsiCap.sample.count}/${rsiCap.minObservations} waarnemingen`;
+  rsiLabel.className = 'kpi-delta ' + (rsiCap.available && lastRsi > 70 ? 'down' : rsiCap.available && lastRsi < 30 ? 'up' : 'muted');
 
   renderCompareChips();
-  if (!reliable) {
+  if (rsiCap.available) renderRsiChart(rsiCap.sample.prices, rsiCap.sample.dates);
+  else $('#rsi-chart').innerHTML = capabilityUnavailableHTML(rsiCap);
+  if (macdCap.available) renderMacdChart(macdCap.sample.prices, macdCap.sample.dates);
+  else $('#macd-chart').innerHTML = capabilityUnavailableHTML(macdCap);
+
+  if (!modelCap.available) {
     if (state.training) { state.training.cancel(); state.training = null; }
     delete state.models[asset.id];
-    const histDays = 240;
-    renderLineChart($('#asset-chart'), {
-      labels: MARKET.dates.slice(-histDays),
-      series: [{ name: asset.name, color: asset.color, values: prices.slice(-histDays), fill: true, width: 2.2 }],
-      yFmt: v => compactEUR(v),
-    });
-    $('#forecast-note').innerHTML = `⚠️ <b>Alleen koersweergave:</b> ${historyCoverageLabel(asset.id, 500)} over de laatste 500 dagen. ML, indicatoren en signalen vereisen minimaal 90% bron-gedekte historie.`;
-    $('#rsi-chart').innerHTML = unavailableHTML(500);
-    $('#macd-chart').innerHTML = unavailableHTML(500);
+    drawAssetChart(asset, null);
+    $('#forecast-note').innerHTML = `Koersweergave actief. ${escapeHTML(modelCap.reason)} Indicatoren worden hierboven onafhankelijk berekend zodra hun eigen minimum is gehaald.`;
     $('#a-signal').textContent = '—';
-    $('#a-signal-conf').textContent = 'onvoldoende bron-gedekte historie';
-    setAIStatus('analyse geblokkeerd');
-    return;
-  }
-  renderRsiChart(prices);
-  renderMacdChart(prices);
-
-  if (state.models[asset.id] || state.chartMode !== 'line') {
+    $('#a-signal-conf').textContent = 'model niet beschikbaar';
+    setAIStatus('experimenteel model niet beschikbaar');
+  } else if (state.models[asset.id] || state.chartMode !== 'line') {
     drawAssetChart(asset, state.models[asset.id] || null);
     updateSignalUI(asset, state.models[asset.id] || null);
     if (!state.models[asset.id]) trainAssetModel(asset);
@@ -672,12 +697,13 @@ function renderCompareChips() {
 }
 
 function trainAssetModel(asset) {
-  if (!analysisAvailable(asset.id, 500)) {
-    setAIStatus('analyse geblokkeerd');
+  const capability = analysisCapability(asset.id, 'model');
+  if (!capability.available) {
+    setAIStatus('model niet beschikbaar');
     return;
   }
   if (state.training) state.training.cancel();
-  const prices = MARKET.prices[asset.id];
+  const prices = capability.sample.prices;
   setAIStatus(`traint op ${asset.id}…`);
 
   state.training = trainNetworkAsync(prices.slice(-500), {
@@ -790,10 +816,10 @@ function updateSignalUI(asset, model) {
   $('#a-signal-conf').className = 'kpi-delta muted';
 }
 
-function renderRsiChart(prices) {
-  const days = 240;
+function renderRsiChart(prices, dates) {
+  const days = Math.min(240, prices.length);
   const r = rsi(prices, 14).slice(-days);
-  const labels = MARKET.dates.slice(-days);
+  const labels = dates.slice(-days);
   renderLineChart($('#rsi-chart'), {
     labels,
     series: [
@@ -806,10 +832,10 @@ function renderRsiChart(prices) {
   });
 }
 
-function renderMacdChart(prices) {
-  const days = 240;
+function renderMacdChart(prices, dates) {
+  const days = Math.min(240, prices.length);
   const { macdLine, signal } = macd(prices);
-  const labels = MARKET.dates.slice(-days);
+  const labels = dates.slice(-days);
   renderLineChart($('#macd-chart'), {
     labels,
     series: [
@@ -853,8 +879,9 @@ function renderLossChart(losses) {
 $('#btn-train').addEventListener('click', () => {
   if (labTraining) { labTraining.cancel(); labTraining = null; }
   const asset = assetById(state.selectedAsset) || ASSETS[0];
-  if (!analysisAvailable(asset.id, 500)) { toast('⚠️ Training vereist minimaal 90% bron-gedekte historie over 500 dagen'); return; }
-  const prices = MARKET.prices[asset.id];
+  const capability = analysisCapability(asset.id, 'model');
+  if (!capability.available) { toast(`⚠️ ${capability.reason}`); return; }
+  const prices = capability.sample.prices;
   const btn = $('#btn-train');
   btn.textContent = '⏳ Trainen…';
   btn.disabled = true;
@@ -889,11 +916,12 @@ $('#btn-train').addEventListener('click', () => {
 $('#btn-arena').addEventListener('click', () => {
   const asset = assetById(state.selectedAsset) || ASSETS[0];
   const holder = $('#arena-results');
-  if (!analysisAvailable(asset.id, 500)) { holder.innerHTML = unavailableHTML(500); return; }
+  const capability = analysisCapability(asset.id, 'model');
+  if (!capability.available) { holder.innerHTML = capabilityUnavailableHTML(capability); return; }
   holder.innerHTML = '<div class="palette-empty">⚔ De drie modellen trainen en strijden nu…</div>';
   setTimeout(() => {
     let arena;
-    try { arena = modelArena(MARKET.prices[asset.id].slice(-500)); }
+    try { arena = modelArena(capability.sample.prices.slice(-500)); }
     catch (e) { holder.innerHTML = `<div class="palette-empty">${escapeHTML(e.message)}</div>`; return; }
     const colors = { 'Neuraal netwerk': 'linear-gradient(90deg,#7c6bff,#22d3ee)', 'Ridge-regressie': 'linear-gradient(90deg,#22d3ee,#34d399)', 'Naïef momentum': 'linear-gradient(90deg,#5c6580,#9aa3bd)' };
     holder.innerHTML = `
@@ -994,9 +1022,10 @@ function runBacktest(animate) {
   if (!ASSETS.length) return;
   if (state.backtest.playing) { state.backtest.playing.cancel(); state.backtest.playing = null; }
   const assetId = btAsset.value || state.selectedAsset;
-  if (!analysisAvailable(assetId, 730)) {
+  const capability = analysisCapability(assetId, 'strategy');
+  if (!capability.available) {
     $('#bt-metrics tbody').innerHTML = '';
-    $('#bt-verdict').innerHTML = unavailableHTML(730);
+    $('#bt-verdict').innerHTML = capabilityUnavailableHTML(capability);
     $('#bt-tune-result').innerHTML = '';
     const ctx = $('#bt-canvas').getContext('2d');
     ctx.clearRect(0, 0, $('#bt-canvas').width, $('#bt-canvas').height);
@@ -1005,7 +1034,12 @@ function runBacktest(animate) {
   const threshold = parseFloat($('#bt-threshold').value);
   $('#bt-threshold-label').textContent = threshold.toFixed(2).replace('.', ',');
 
-  const bt = computeBacktest(assetId, { threshold });
+  const bt = computeBacktest(assetId, {
+    threshold,
+    days: Math.min(730, capability.sample.count),
+    priceSeries: capability.sample.prices,
+    dateSeries: capability.sample.dates,
+  });
   state.backtest.data = bt;
 
   // resultaten-tabel: B&H + alle strategieën
@@ -1094,65 +1128,68 @@ function renderInsights() {
   renderStressButtons(positions, portfolio.cash);
   renderReturnBars($('#returns-bars'), positions.map(p => ({ name: p.asset.id, pct: p.gainPct })));
 
-  if (!portfolioAnalysisAvailable(positions, 730)) {
+  const riskSelection = eligiblePositionsFor(positions, 'correlation');
+  const risk = portfolioRiskAnalysis(
+    riskSelection.eligible,
+    riskSelection.excluded.length ? 0 : portfolio.cash,
+  );
+  const excludedNames = riskSelection.excluded.map(item => item.position.asset.id);
+  if (!risk.available) {
     $('#i-vol').textContent = '—';
     $('#i-sharpe').textContent = '—';
     $('#i-dd').textContent = '—';
-    $('#i-sharpe-label').textContent = 'onvoldoende bron-gedekte historie';
+    $('#i-sharpe-label').textContent = risk.reason;
     $('#i-sharpe-label').className = 'kpi-delta muted';
-    $('#ef-advice').innerHTML = unavailableHTML(730);
-    $('#ef-sampling').textContent = 'Geen steekproef: onvoldoende bron-gedekte historie.';
-    const frontierCanvas = $('#ef-canvas');
-    frontierCanvas.getContext('2d').clearRect(0, 0, frontierCanvas.width, frontierCanvas.height);
-    $('#btn-max-sharpe').disabled = true;
-    $('#corr-heatmap').innerHTML = unavailableHTML(730);
-    $('#corr-sampling').textContent = 'Geen steekproef: onvoldoende bron-gedekte historie.';
-    $('#twr-bars').innerHTML = unavailableHTML(730);
-    $('#scatter-chart').innerHTML = unavailableHTML(730);
-    $('#ai-insights').innerHTML = unavailableHTML(730);
-    state.ef = null;
-    state._maxCorrPair = null;
-    return;
+  } else {
+    $('#i-vol').textContent = (risk.vol * 100).toFixed(1).replace('.', ',') + '%';
+    $('#i-sharpe').textContent = risk.sharpe.toFixed(2).replace('.', ',');
+    $('#i-dd').textContent = '−' + (risk.mdd * 100).toFixed(1).replace('.', ',') + '%';
   }
-
-  const adjusted = cashflowAdjustedReturns(state.txs, portfolio.values, portfolio.ledger).returns.slice(-731);
-  const rets = adjusted.filter(r => Number.isFinite(r));
-  const mean = rets.reduce((s, r) => s + r, 0) / rets.length;
-  const vol = Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / rets.length * CALENDAR_DAYS_PER_YEAR);
-  const sharpe = sharpeFromReturns(rets);
-  const wealth = cumulativeFromReturns(adjusted).filter(v => Number.isFinite(v));
-  const mdd = maxDrawdown(wealth);
-
-  $('#i-vol').textContent = (vol * 100).toFixed(1).replace('.', ',') + '%';
-  $('#i-sharpe').textContent = sharpe.toFixed(2).replace('.', ',');
   const shLabel = $('#i-sharpe-label');
-  shLabel.textContent = sharpe > 1.5 ? 'uitstekend' : sharpe > 1 ? 'goed' : sharpe > 0.5 ? 'redelijk' : 'matig';
-  shLabel.className = 'kpi-delta ' + (sharpe > 1 ? 'up' : sharpe > 0.5 ? 'muted' : 'down');
-  $('#i-dd').textContent = '−' + (mdd * 100).toFixed(1).replace('.', ',') + '%';
-  renderFrontierSection(positions);
-  renderCorrelation(positions);
+  if (risk.available) {
+    const scope = excludedNames.length ? ` · ${risk.ids.length}/${positions.length} posities` : '';
+    shLabel.textContent = (risk.sharpe > 1.5 ? 'uitstekend' : risk.sharpe > 1 ? 'goed' : risk.sharpe > 0.5 ? 'redelijk' : 'matig') + scope;
+    shLabel.className = 'kpi-delta ' + (risk.sharpe > 1 ? 'up' : risk.sharpe > 0.5 ? 'muted' : 'down');
+    shLabel.title = `Huidige-weging-proxy op ${risk.sampling.sampleCount} gezamenlijke waargenomen intervallen.${excludedNames.length ? ` Uitgesloten: ${excludedNames.join(', ')}.` : ''}`;
+  }
+  renderFrontierSection(riskSelection.eligible, excludedNames);
+  renderCorrelation(riskSelection.eligible, excludedNames);
 
   if (!state.twr) state.twr = twrSeries(state.txs, portfolio.values, portfolio.ledger);
-  const years = twrPerYear(state.twr, HISTORY_DAYS - 730);
+  const portfolioTail = reliablePortfolioTail(positions.map(position => position.asset.id));
+  const years = portfolioTail.fresh && portfolioTail.days >= 90
+    ? twrPerYear(state.twr, Math.max(HISTORY_DAYS - 730, portfolioTail.start))
+    : [];
   if (years.length) renderReturnBars($('#twr-bars'), years.map(y => ({ name: String(y.year), pct: y.pct })));
+  else $('#twr-bars').innerHTML = `<div class="palette-empty">TWR vereist minimaal 90 aaneengesloten betrouwbare kalenderdagen voor alle gehouden posities; beschikbaar: ${portfolioTail.days}.</div>`;
 
-  const points = positions.map(p => {
-    const prices = MARKET.prices[p.asset.id];
+  const scatterSelection = eligiblePositionsFor(positions, 'volatility');
+  const points = scatterSelection.eligible.map(p => {
+    const capability = analysisCapability(p.asset.id, 'volatility');
+    const periods = marketPeriodsPerYear(p.asset);
     return {
       name: p.asset.id,
-      x: annualizedVol(prices) * 100,
-      y: annualizedReturn(prices) * 100,
+      x: annualizedVol(capability.sample.prices, capability.sample.count - 1, periods) * 100,
+      y: annualizedReturn(capability.sample.prices, capability.sample.count - 1, periods) * 100,
       r: 8 + Math.sqrt(p.value / total) * 26,
       color: p.asset.color,
     };
   });
-  renderScatter($('#scatter-chart'), points, v => v.toFixed(0) + '%', v => v.toFixed(0) + '%');
+  if (points.length) renderScatter($('#scatter-chart'), points, v => v.toFixed(0) + '%', v => v.toFixed(0) + '%');
+  else $('#scatter-chart').innerHTML = '<div class="palette-empty">Geen positie heeft voldoende waargenomen koersen voor risico versus rendement.</div>';
 
-  renderAIInsights(positions, total, { vol, sharpe, mdd, divScore, hhi });
+  renderAIInsights(positions, total, {
+    vol: risk.available ? risk.vol : 0,
+    sharpe: risk.available ? risk.sharpe : 0,
+    mdd: risk.available ? risk.mdd : 0,
+    riskAvailable: risk.available,
+    divScore,
+    hhi,
+  });
 }
 
 /* ---------- efficient frontier ---------- */
-function renderFrontierSection(positions) {
+function renderFrontierSection(positions, excluded = []) {
   const canvas = $('#ef-canvas');
   const advice = $('#ef-advice');
   const samplingEl = $('#ef-sampling');
@@ -1166,7 +1203,7 @@ function renderFrontierSection(positions) {
   }
   if (!state.ef) state.ef = efficientFrontier(positions);
   const ef = state.ef;
-  samplingEl.textContent = jointSamplingDescription(ef.sampling);
+  samplingEl.textContent = jointSamplingDescription(ef.sampling) + (excluded.length ? ` · uitgesloten: ${excluded.join(', ')}` : '');
   $('#btn-max-sharpe').disabled = !ef.available;
   if (!ef.available) {
     const context = canvas.getContext('2d');
@@ -1222,10 +1259,10 @@ function showRebalanceAdvice(ef, target) {
 }
 
 /* ---------- correlatie ---------- */
-function renderCorrelation(positions) {
+function renderCorrelation(positions, excluded = []) {
   const ids = positions.map(p => p.asset.id);
   const analysis = correlationAnalysis(ids);
-  $('#corr-sampling').textContent = jointSamplingDescription(analysis.sampling);
+  $('#corr-sampling').textContent = jointSamplingDescription(analysis.sampling) + (excluded.length ? ` · uitgesloten: ${excluded.join(', ')}` : '');
   state._maxCorrPair = null;
   if (ids.length < 2 || !analysis.available) {
     const reason = ids.length < 2 ? 'Minimaal 2 posities nodig voor een correlatiematrix.' : analysis.reason;
@@ -2383,6 +2420,13 @@ function renderSettings() {
   const liveHistory = loadLiveHistory();
   for (const a of ASSETS) {
     const st = historyStatus(a);
+    const capabilityRows = ['rsi', 'macd', 'volatility', 'strategy']
+      .map(key => analysisCapability(a.id, key));
+    const availableCapabilities = capabilityRows.filter(capability => capability.available).map(capability => capability.label);
+    const nextCapability = capabilityRows.find(capability => !capability.available);
+    const capabilityText = availableCapabilities.length
+      ? availableCapabilities.join(', ') + (nextCapability ? ` · volgende: ${nextCapability.sample.count}/${nextCapability.minObservations}` : '')
+      : `nog geen · RSI ${capabilityRows[0].sample.count}/${capabilityRows[0].minObservations}`;
     const entry = liveHistory[a.id];
     const quoteAt = validRefreshTimestamp(entry?.quoteAt);
     const quoteTitle = quoteAt ? `Bronkoers: ${refreshDateTime.format(new Date(quoteAt))}` : 'Bronmoment onbekend';
@@ -2393,6 +2437,7 @@ function renderSettings() {
       <td>${escapeHTML(a.type)}</td>
       <td>${fmtEUR2.format(lastPrice(a.id))}</td>
       <td><span class="pct ${st.cls === 'up' ? 'up' : ''}" style="${st.cls !== 'up' ? 'color:var(--text-3)' : ''}">${st.label}</span></td>
+      <td class="muted">${escapeHTML(capabilityText)}</td>
       <td class="muted" title="${quoteTitle}">${formatRefreshMoment(entry?.at)}</td>`;
     tbody.appendChild(tr);
   }
@@ -2646,9 +2691,13 @@ try {
 $('#bt-tune').addEventListener('click', () => {
   if (!ASSETS.length) return;
   const assetId = $('#bt-asset').value || state.selectedAsset;
-  if (!analysisAvailable(assetId, 730)) { $('#bt-tune-result').innerHTML = unavailableHTML(730); return; }
+  const capability = analysisCapability(assetId, 'strategy');
+  if (!capability.available) { $('#bt-tune-result').innerHTML = capabilityUnavailableHTML(capability); return; }
   const a = assetById(assetId);
-  const tune = autoTuneBacktest(assetId);
+  const tune = autoTuneBacktest(assetId, {
+    days: Math.min(730, capability.sample.count),
+    priceSeries: capability.sample.prices,
+  });
   const best = [...tune.results].sort((x, y) => y.oosRet - x.oosRet)[0];
 
   const fmtCell = v => `<span class="pct ${v >= 0 ? 'up' : 'down'}">${fmtPct(v, 1)}</span>`;

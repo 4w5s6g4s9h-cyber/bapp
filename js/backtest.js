@@ -34,14 +34,15 @@ function realizedVol20(prices, i) {
  * Draait alle strategieën over de laatste `days` dagen.
  * Retourneert { dates, buyhold, strategies:[{id,name,color,curve,trades,metrics}] }.
  */
-function computeBacktest(assetId, { days = 730, threshold = 0.05 } = {}) {
-  const all = MARKET.prices[assetId];
+function computeBacktest(assetId, { days = 730, threshold = 0.05, priceSeries = null, dateSeries = null } = {}) {
+  const all = Array.isArray(priceSeries) ? priceSeries : MARKET.prices[assetId];
+  const allDates = Array.isArray(dateSeries) && dateSeries.length === all.length ? dateSeries : MARKET.dates;
   days = Math.min(days, all.length);
   const scores = dailySignalScores(all);
   const s50 = sma(all, 50), s200 = sma(all, 200);
   const start = all.length - days;
   const prices = all.slice(start);
-  const dates = MARKET.dates.slice(start);
+  const dates = allDates.slice(start);
 
   const buyhold = prices.map(p => 100 * (p / prices[0]));
 
@@ -145,8 +146,8 @@ function playBacktest(canvas, bt, { speed = 4, onDone } = {}) {
    (in-sample) en toont wat die keuze daarna waard was op de
    laatste 30% (out-of-sample) — de enige eerlijke maatstaf.
    ============================================================ */
-function autoTuneBacktest(assetId, { days = 730 } = {}) {
-  const all = MARKET.prices[assetId];
+function autoTuneBacktest(assetId, { days = 730, priceSeries = null } = {}) {
+  const all = Array.isArray(priceSeries) ? priceSeries : MARKET.prices[assetId];
   days = Math.min(days, all.length);
   const scores = dailySignalScores(all);
   const start = all.length - days;
