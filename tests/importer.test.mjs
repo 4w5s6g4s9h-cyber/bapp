@@ -376,13 +376,16 @@ test('koersbronnen staan standaard aan en een expliciete opt-out voorkomt fetche
   assert.equal(rt.fetchCalls(), 0);
 });
 
-test('de ingebouwde Alpha Vantage-route vereist geen handmatige sleutel', () => {
+test('Alpha Vantage gebruikt uitsluitend een persoonlijke lokale sleutel', () => {
   const rt = createRuntime(FILES);
 
-  assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), true);
+  assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), false);
   rt.evaluate('setNetworkConsent(false)');
   assert.equal(rt.evaluate(`setAlphaVantageApiKey('TESTKEY123456')`), true);
+  assert.equal(rt.evaluate(`alphaVantageApiKey()`), 'TESTKEY123456');
   assert.equal(rt.evaluate(`networkConsentEnabled()`), false);
+  assert.equal(rt.evaluate(`setAlphaVantageApiKey('')`), true);
+  assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), false);
 });
 
 test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging', async () => {
@@ -402,6 +405,7 @@ test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging'
     },
   });
   rt.evaluate(`
+    setAlphaVantageApiKey('TESTKEY123456');
     registerAsset({ id: 'ONE', name: 'One', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
     registerAsset({ id: 'TWO', name: 'Two', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
   `);
@@ -504,6 +508,30 @@ test('file-app gebruikt eerst de lokale koersbrug en verstuurt alleen het symboo
 
   assert.equal(result.points.length, 1);
   assert.equal(result.source, 'nasdaq');
+  assert.deepEqual(urls, ['http://127.0.0.1:8643/api/yahoo-chart?symbol=SAFE.DE']);
+});
+
+test('localhost-app gebruikt eveneens de lokale koersbrug', async () => {
+  const urls = [];
+  const rt = createRuntime(FILES, {
+    fetchImpl: async url => {
+      urls.push(String(url));
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ chart: { result: [{
+          timestamp: [1_780_000_000],
+          indicators: { quote: [{ close: [25] }] },
+          meta: { currency: 'EUR', shortName: 'Lokale koers' },
+        }] } }),
+      };
+    },
+  });
+  rt.evaluate(`location.protocol = 'http:'; location.hostname = 'localhost'; location.port = '8642'`);
+
+  const result = await rt.evaluate(`fetchYahooChart('SAFE.DE')`);
+
+  assert.equal(result.points.length, 1);
   assert.deepEqual(urls, ['http://127.0.0.1:8643/api/yahoo-chart?symbol=SAFE.DE']);
 });
 
@@ -766,7 +794,7 @@ test('forward-filled marktdagen blijven carried en worden niet als waarneming ge
   });
 });
 
-test('backuprestore activeert de ingebouwde koersverversing opnieuw', () => {
+test('backuprestore bewaart apparaatvoorkeuren voor privacy, thema en providers', () => {
   const rt = createRuntime(FILES);
   const result = rt.evaluate(`(() => {
     const prices = new Array(HISTORY_DAYS).fill(100);
@@ -781,8 +809,10 @@ test('backuprestore activeert de ingebouwde koersverversing opnieuw', () => {
         dcaPlans: [], watchAssets: [], liveHistory: {}, yahooMap: {},
       },
     };
-    localStorage.setItem(NETWORK_CONSENT_KEY, 'yes');
-    setAutoRefreshEnabled(true);
+    localStorage.setItem(NETWORK_CONSENT_KEY, 'no');
+    setAutoRefreshEnabled(false);
+    localStorage.setItem('vermogen_theme_v1', 'light');
+    setAlphaVantageApiKey('PERSONAL123');
     savePriceRefreshMeta({ cryptoSuccessAt: Date.now() });
     const preview = importPortfolioJSON(JSON.stringify(backup));
     const beforeConfirm = {
@@ -794,13 +824,15 @@ test('backuprestore activeert de ingebouwde koersverversing opnieuw', () => {
     return { preview, beforeConfirm, applied };
   })()`);
   assert.equal(result.preview.needsConfirmation, true);
-  assert.equal(result.beforeConfirm.consent, 'yes');
-  assert.equal(result.beforeConfirm.automatic, 'yes');
+  assert.equal(result.beforeConfirm.consent, 'no');
+  assert.equal(result.beforeConfirm.automatic, 'no');
   assert.equal(result.beforeConfirm.transactions, null);
   assert.equal(result.applied.ok, true);
   assert.deepEqual(JSON.parse(rt.storage.getItem('vermogen_watchlist_v1')), ['ETF']);
-  assert.equal(rt.storage.getItem('vermogen_network_consent_v1'), 'yes');
-  assert.equal(rt.storage.getItem('vermogen_auto_refresh_v1'), 'yes');
+  assert.equal(rt.storage.getItem('vermogen_network_consent_v1'), 'no');
+  assert.equal(rt.storage.getItem('vermogen_auto_refresh_v1'), 'no');
+  assert.equal(rt.storage.getItem('vermogen_theme_v1'), 'light');
+  assert.equal(rt.storage.getItem('vermogen_alpha_vantage_key_v1'), 'PERSONAL123');
   assert.equal(rt.storage.getItem('vermogen_price_runtime_defaults_v1'), 'enabled');
   assert.equal(rt.storage.getItem('vermogen_price_refresh_meta_v1'), null);
 });

@@ -5,17 +5,25 @@ const PORT = 8643;
 const CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const cache = new Map();
+const ALLOWED_ORIGINS = new Set([
+  'null',
+  'http://localhost:8642',
+  'http://127.0.0.1:8642',
+]);
 
-function send(res, status, body, contentType = 'application/json; charset=utf-8') {
-  res.writeHead(status, {
+function send(req, res, status, body, contentType = 'application/json; charset=utf-8') {
+  const origin = String(req.headers.origin || '');
+  const headers = {
     'Content-Type': contentType,
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Accept',
     'Cache-Control': status === 200 ? 'private, max-age=300' : 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-  });
+    Vary: 'Origin',
+  };
+  if (ALLOWED_ORIGINS.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  res.writeHead(status, headers);
   res.end(body);
 }
 
@@ -135,37 +143,42 @@ async function fetchExternalChart(symbol) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const origin = String(req.headers.origin || '');
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    send(req, res, 403, JSON.stringify({ error: 'Deze origin mag de lokale koersbrug niet gebruiken.' }));
+    return;
+  }
   if (req.method === 'OPTIONS') {
-    send(res, 204, '');
+    send(req, res, 204, '');
     return;
   }
   if (req.method !== 'GET') {
-    send(res, 405, JSON.stringify({ error: 'Alleen GET is toegestaan.' }));
+    send(req, res, 405, JSON.stringify({ error: 'Alleen GET is toegestaan.' }));
     return;
   }
 
   const requestUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   if (requestUrl.pathname === '/health') {
-    send(res, 200, JSON.stringify({ ok: true }));
+    send(req, res, 200, JSON.stringify({ ok: true }));
     return;
   }
   if (requestUrl.pathname !== '/api/yahoo-chart') {
-    send(res, 404, JSON.stringify({ error: 'Onbekende route.' }));
+    send(req, res, 404, JSON.stringify({ error: 'Onbekende route.' }));
     return;
   }
 
   const symbol = String(requestUrl.searchParams.get('symbol') || '').trim().toUpperCase();
   if (!/^[A-Z0-9.-]{1,32}$/.test(symbol)) {
-    send(res, 400, JSON.stringify({ error: 'Ongeldig symbool.' }));
+    send(req, res, 400, JSON.stringify({ error: 'Ongeldig symbool.' }));
     return;
   }
 
   const body = await fetchExternalChart(symbol);
   if (!body) {
-    send(res, 502, JSON.stringify({ error: 'Koersproviders tijdelijk niet beschikbaar.' }));
+    send(req, res, 502, JSON.stringify({ error: 'Koersproviders tijdelijk niet beschikbaar.' }));
     return;
   }
-  send(res, 200, body);
+  send(req, res, 200, body);
 });
 
 server.listen(PORT, HOST, () => {

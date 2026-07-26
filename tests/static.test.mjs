@@ -21,7 +21,9 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic/);
   assert.doesNotMatch(html + sw, /\?v=11/);
   assert.match(html, /id="set-auto-refresh"/);
-  assert.doesNotMatch(html, /id="set-alpha-key"|id="set-alpha-save"/);
+  assert.match(html, /id="set-alpha-key"/);
+  assert.match(html, /id="set-alpha-save"/);
+  assert.match(html, /id="set-bridge-status"/);
   assert.match(html, /id="kpi-price-asof"/);
   assert.match(html, /id="a-price-asof"/);
   assert.match(html, /id="import-preview-modal"/);
@@ -55,6 +57,12 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(backup, /showSaveFilePicker/);
   assert.match(backup, /AUTO_BACKUP_SNAPSHOT_STORE/);
   assert.match(backup, /downloadAutomaticBackupSnapshot/);
+  assert.match(backup, /preserveAutomaticBackupOnClear/);
+  const bridge = fs.readFileSync(path.join(ROOT, 'scripts/local-price-bridge.mjs'), 'utf8');
+  assert.match(bridge, /http:\/\/localhost:8642/);
+  assert.doesNotMatch(bridge, /Access-Control-Allow-Origin': '\*'/);
   assert.match(sw, /res\.ok && res\.type === 'basic'/);
-  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8'), /corsproxy|allorigins|codetabs/i);
+  const importer = fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8');
+  assert.doesNotMatch(importer, /corsproxy|allorigins|codetabs/i);
+  assert.doesNotMatch(importer, /BUILTIN_ALPHA_VANTAGE_KEY/);
 });
