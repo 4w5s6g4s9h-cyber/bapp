@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const BASE_ORIGIN = 'http://127.0.0.1:4175';
+const FILE_APP_URL = new URL('../../index.html', import.meta.url).href;
 const HISTORY_DAYS = 1095;
 const ALLOWED_PRICE_ORIGINS = new Set([
   'https://api.coingecko.com',
@@ -238,6 +239,101 @@ test('themakeuze wisselt direct, blijft bewaard en ondersteunt systeemmodus', as
   monitor.assertClean();
 });
 
+test('Firefox-route bewaart iedere wijziging als downloadbare JSON-herstelkopie', async ({ page }) => {
+  const monitor = runtimeMonitor(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+  });
+  await page.goto('/');
+  await page.locator('[data-view="settings"]').click();
+  await expect(page.locator('#set-backup-status')).toContainText('geen gekozen bestand rechtstreeks');
+  await expect(page.locator('#set-backup-connect')).toBeEnabled();
+
+  await page.locator('#set-backup-connect').click();
+  await expect(page.locator('#set-backup-status')).toContainText('Automatische JSON-herstelkopie actief');
+  await expect(page.locator('#set-backup-download')).toBeVisible();
+  expect(await page.evaluate(async () => JSON.parse((await readAutomaticBackupSnapshot()).json).state.transactions)).toEqual([]);
+
+  await page.evaluate(() => saveTransactions([{
+    id: 'firefox-deposit', date: localDateKey(), type: 'deposit', amount: 1250,
+  }]));
+  await expect.poll(() => page.evaluate(async () => {
+    const snapshot = await readAutomaticBackupSnapshot();
+    return JSON.parse(snapshot.json).state.transactions.length;
+  })).toBe(1);
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#set-backup-download').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^vermogen-automatische-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const downloaded = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  expect(downloaded.state.transactions).toHaveLength(1);
+
+  await page.reload();
+  await page.locator('[data-view="settings"]').click();
+  await expect(page.locator('#set-backup-status')).toContainText('Automatische JSON-herstelkopie actief');
+  await page.locator('#set-backup-disconnect').click();
+  await expect(page.locator('#set-backup-status')).toContainText('Activeer een afzonderlijke');
+  expect(await page.evaluate(() => readAutomaticBackupSnapshot())).toBeNull();
+  monitor.assertClean();
+});
+
+test('Firefox-route werkt ook wanneer de app rechtstreeks als lokaal bestand is geopend', async ({ page, browserName }) => {
+  test.skip(browserName !== 'firefox', 'Dit dekt expliciet de gemelde Firefox-file-route.');
+  const monitor = runtimeMonitor(page);
+  await page.goto(FILE_APP_URL);
+  await page.locator('[data-view="settings"]').click();
+  await expect(page.locator('#set-backup-status')).toContainText('geen gekozen bestand rechtstreeks');
+  await page.locator('#set-backup-connect').click();
+  await expect(page.locator('#set-backup-status')).toContainText('Automatische JSON-herstelkopie actief');
+
+  await page.evaluate(() => saveTransactions([{
+    id: 'firefox-file-deposit', date: localDateKey(), type: 'deposit', amount: 500,
+  }]));
+  await expect.poll(() => page.evaluate(async () => {
+    const snapshot = await readAutomaticBackupSnapshot();
+    return JSON.parse(snapshot.json).state.transactions.length;
+  })).toBe(1);
+  monitor.assertClean();
+});
+
+test('Chromium-route blijft het gekozen JSON-bestand rechtstreeks bijwerken', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'De directe File System Access-route is Chromium-specifiek.');
+  const monitor = runtimeMonitor(page);
+  await page.addInitScript(() => {
+    window.__automaticBackupWrites = [];
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async () => ({
+        name: 'gekoppeld-portfolio.json',
+        queryPermission: async () => 'granted',
+        requestPermission: async () => 'granted',
+        createWritable: async () => ({
+          write: async value => window.__automaticBackupWrites.push(value),
+          close: async () => {},
+          abort: async () => {},
+        }),
+      }),
+    });
+  });
+  await page.goto('/');
+  await page.evaluate(() => { storeAutomaticBackupHandle = async () => {}; });
+  await page.locator('[data-view="settings"]').click();
+  await page.locator('#set-backup-connect').click();
+  await expect(page.locator('#set-backup-status')).toContainText('Gekoppeld: gekoppeld-portfolio.json');
+  expect(await page.evaluate(() => window.__automaticBackupWrites.length)).toBe(1);
+
+  await page.evaluate(() => saveTransactions([{
+    id: 'chromium-deposit', date: localDateKey(), type: 'deposit', amount: 750,
+  }]));
+  await expect.poll(() => page.evaluate(() => window.__automaticBackupWrites.length)).toBe(2);
+  expect(await page.evaluate(() => JSON.parse(window.__automaticBackupWrites.at(-1)).state.transactions.length)).toBe(1);
+  monitor.assertClean();
+});
+
 for (const schemaVersion of [2, 3, 4]) {
   test(`backup schema ${schemaVersion} doorloopt preview, restore en reload`, async ({ page }) => {
     const monitor = runtimeMonitor(page);
@@ -283,7 +379,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v26');
+  expect(cacheNames).toContain('vermogen-v27');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
