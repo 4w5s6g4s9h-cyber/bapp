@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRuntime } from './helpers/runtime.mjs';
 
+test('doelallocatie vergelijkt alleen met expliciete gebruikersdoelen', () => {
+  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const result = rt.evaluate(`allocationDrift([
+    { asset: { id: 'ETF', name: 'ETF' }, value: 600 },
+    { asset: { id: 'BTC', name: 'Bitcoin' }, value: 300 },
+  ], 100, { ETF: 50, BTC: 30, CASH: 20 })`);
+  const plain = JSON.parse(JSON.stringify(result));
+  assert.equal(plain.valid, true);
+  assert.equal(plain.targetTotal, 100);
+  assert.deepEqual(plain.rows.map(row => [row.id, row.currentPct, row.targetPct, row.valueDifference]), [
+    ['ETF', 60, 50, 100],
+    ['BTC', 30, 30, 0],
+    ['CASH', 10, 20, -100],
+  ]);
+});
+
 test('portefeuillerisico gebruikt huidige gewichten en gezamenlijke waarnemingen', () => {
   const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/quant.js']);
   const result = rt.evaluate(`(() => {

@@ -9,15 +9,13 @@ const state = {
   chartMode: 'line',        // line | candles | compare
   compareSet: new Set(),
   selectedAsset: null,
-  analysisTab: 'asset',      // asset | backtest | insights
-  models: {},               // assetId -> getraind model
-  training: null,
+  analysisTab: 'asset',      // asset | insights | planning | backtest | mllab
+  mcScenario: 'base',
   mcTimer: null,
   portfolio: null,
   positions: null,
   twr: null,
   backtest: { data: null, playing: null },
-  ef: null,                 // efficient frontier cache
   watchlist: null,          // wordt bij init geladen
   holdingsSort: { key: 'value', dir: -1 },
 };
@@ -25,18 +23,6 @@ const state = {
 const $ = sel => document.querySelector(sel);
 const $$ = sel => document.querySelectorAll(sel);
 const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-
-function analysisAvailable(assetId, days = 365) {
-  return Boolean(assetId && MARKET.prices[assetId] && hasReliableHistory(assetId, days));
-}
-
-function portfolioAnalysisAvailable(positions, days = 365) {
-  return positions.length > 0 && positions.every(p => analysisAvailable(p.asset.id, days));
-}
-
-function unavailableHTML(days = 365) {
-  return `<div class="palette-empty">Analyse geblokkeerd: minimaal 90% bron-gedekte koerswaarden over ${days} kalenderdagen én een recente eindkoers nodig. Laat de automatische verversing afronden of haal de historie opnieuw op bij Instellingen.</div>`;
-}
 
 function capabilityUnavailableHTML(capability) {
   const reason = capability?.reason || 'Onvoldoende waargenomen koersdata.';
@@ -128,13 +114,10 @@ function toast(msg) {
   el._t = setTimeout(() => el.classList.remove('show'), 3000);
 }
 
-function setAIStatus(text) { $('#ai-status-text').textContent = text; }
-
 function invalidateDerived() {
   state.portfolio = null;
   state.positions = null;
   state.twr = null;
-  state.ef = null;
   state.backtest.data = null;
 }
 
@@ -162,6 +145,7 @@ $$('.nav-item').forEach(btn => {
     $(`#view-${view}`).classList.add('active');
     if (view === 'asset') renderAssetView();
     if (view === 'mllab') renderMLLab();
+    if (view === 'planning') runMonteCarlo();
     if (view === 'backtest') renderBacktestView();
     if (view === 'insights') renderInsights();
     if (view === 'transactions') renderTransactions();
@@ -173,7 +157,18 @@ $$('.nav-item').forEach(btn => {
   });
 });
 
-const ANALYSIS_VIEWS = new Set(['asset', 'backtest', 'insights']);
+const EXPERIMENTS_KEY = 'vermogen_experiments_v1';
+const ANALYSIS_VIEWS = new Set(['asset', 'insights', 'planning', 'backtest', 'mllab']);
+
+function experimentsEnabled() {
+  return localStorage.getItem(EXPERIMENTS_KEY) === 'yes';
+}
+
+function syncExperimentVisibility() {
+  const enabled = experimentsEnabled();
+  $$('.experiment-tab').forEach(tab => { tab.hidden = !enabled; });
+  if (!enabled && state.analysisTab === 'mllab') state.analysisTab = 'asset';
+}
 
 function updateAnalysisNavigation() {
   $$('.analysis-workspace-nav button').forEach(button => {
@@ -185,6 +180,7 @@ function updateAnalysisNavigation() {
 }
 
 function gotoView(view) {
+  if (view === 'mllab' && !experimentsEnabled()) view = 'asset';
   if (ANALYSIS_VIEWS.has(view)) {
     state.analysisTab = view;
     $(`.nav-item[data-view="analysis"]`).click();
@@ -202,7 +198,7 @@ $$('.analysis-workspace-nav button').forEach(button => {
   button.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const tabs = ['asset', 'backtest', 'insights'];
+    const tabs = ['asset', 'insights', 'planning', 'backtest', ...(experimentsEnabled() ? ['mllab'] : [])];
     let index = tabs.indexOf(button.dataset.analysisTarget);
     if (event.key === 'Home') index = 0;
     else if (event.key === 'End') index = tabs.length - 1;
@@ -383,19 +379,16 @@ function renderHoldings(positions) {
   // rijen verrijken en sorteren op de gekozen kolom
   const rows = positions.map(p => {
     const prices = MARKET.prices[p.asset.id];
-    const reliable = analysisAvailable(p.asset.id, 365);
-    const sig = reliable ? computeSignal(prices, state.models[p.asset.id]?.forecastPct ?? null) : { label: '—', score: 0 };
     const day = isObservedPrice(p.asset.id, HISTORY_DAYS - 1) && isObservedPrice(p.asset.id, HISTORY_DAYS - 2)
       ? (prices[prices.length - 1] / prices[prices.length - 2] - 1) * 100 : null;
     const freshness = assetFreshnessPresentation(p.asset.id, { compact: true });
     return {
-      p, sig, freshness,
+      p, freshness,
       name: p.asset.name.toLowerCase(),
       price: p.price,
       day: day ?? -Infinity,
       dayDisplay: day,
       qty: p.qty, value: p.value, gainPct: p.gainPct,
-      signal: sig.score,
     };
   });
   const { key, dir } = state.holdingsSort;
@@ -406,7 +399,7 @@ function renderHoldings(positions) {
   });
 
   for (const row of rows) {
-    const p = row.p, sig = row.sig, day = row.dayDisplay, freshness = row.freshness;
+    const p = row.p, day = row.dayDisplay, freshness = row.freshness;
     const prices = MARKET.prices[p.asset.id];
     const spark = prices.slice(-7);
 
@@ -421,8 +414,7 @@ function renderHoldings(positions) {
       <td>${fmtNum.format(p.qty)}</td>
       <td><b>${fmtEUR.format(p.value)}</b></td>
       <td><span class="pct ${p.gain >= 0 ? 'up' : 'down'}">${fmtSignedEUR(p.gain)}<br><span style="font-size:11px">${fmtPct(p.gainPct, 1)}</span></span></td>
-      <td>${sparklineSVG(spark)}</td>
-      <td>${sig.label === '—' ? '<span class="muted" title="Onvoldoende bron-gedekte koershistorie">—</span>' : `<span class="signal-badge signal-${sig.label.toLowerCase()}">${sig.label}</span>`}</td>`;
+      <td>${sparklineSVG(spark)}</td>`;
     tr.addEventListener('click', () => {
       state.selectedAsset = p.asset.id;
       gotoView('asset');
@@ -464,7 +456,6 @@ function renderWatchlist(positions = state.positions || computePositions(state.t
     const freshness = assetFreshnessPresentation(id, { compact: true });
     const m1 = fresh && marketCoverage(id, HISTORY_DAYS - 31) >= ANALYSIS_MIN_COVERAGE ? (last / prices[prices.length - 31] - 1) * 100 : null;
     const m3 = fresh && marketCoverage(id, HISTORY_DAYS - 91) >= ANALYSIS_MIN_COVERAGE ? (last / prices[prices.length - 91] - 1) * 100 : null;
-    const sig = analysisAvailable(id, 365) ? computeSignal(prices, state.models[id]?.forecastPct ?? null) : null;
     const metric = value => value === null ? '<span class="muted">—</span>' : `<span class="pct ${value >= 0 ? 'up' : 'down'}">${fmtPct(value, 1)}</span>`;
 
     const tr = document.createElement('tr');
@@ -477,7 +468,6 @@ function renderWatchlist(positions = state.positions || computePositions(state.t
       <td>${metric(day)}</td>
       <td>${metric(m1)}</td>
       <td>${metric(m3)}</td>
-      <td>${sig ? `<span class="signal-badge signal-${sig.label.toLowerCase()}">${sig.label}</span>` : '<span class="muted">—</span>'}</td>
       <td><button class="tx-del" title="Niet meer volgen">★</button></td>`;
     tr.addEventListener('click', e => {
       if (e.target.closest('.tx-del')) return;
@@ -597,11 +587,6 @@ assetSelect.addEventListener('change', () => {
   renderAssetView();
 });
 
-$('#btn-retrain').addEventListener('click', () => {
-  delete state.models[state.selectedAsset];
-  renderAssetView();
-});
-
 $('#chart-mode').addEventListener('click', e => {
   const btn = e.target.closest('button');
   if (!btn) return;
@@ -636,7 +621,7 @@ function renderAssetView() {
   const volCap = analysisCapability(asset.id, 'volatility');
   const rsiCap = analysisCapability(asset.id, 'rsi');
   const macdCap = analysisCapability(asset.id, 'macd');
-  const modelCap = analysisCapability(asset.id, 'model');
+  const observed = observedPriceSample(asset.id, HISTORY_DAYS);
   $('#a-vol').textContent = volCap.available
     ? (annualizedVol(volCap.sample.prices, volCap.sample.prices.length - 1, marketPeriodsPerYear(asset)) * 100).toFixed(1).replace('.', ',') + '%'
     : '—';
@@ -649,6 +634,10 @@ function renderAssetView() {
     ? `${lastRsi > 70 ? 'overbought' : lastRsi < 30 ? 'oversold' : 'neutraal'} · ${rsiCap.sample.count} waarnemingen`
     : `${rsiCap.sample.count}/${rsiCap.minObservations} waarnemingen`;
   rsiLabel.className = 'kpi-delta ' + (rsiCap.available && lastRsi > 70 ? 'down' : rsiCap.available && lastRsi < 30 ? 'up' : 'muted');
+  $('#a-observations').textContent = fmtNum.format(observed.count);
+  $('#a-observations-range').textContent = observed.count
+    ? `${fmtDateShort.format(observed.dates[0])}–${fmtDateShort.format(observed.dates[observed.dates.length - 1])}`
+    : 'nog geen bronwaarnemingen';
 
   renderCompareChips();
   if (rsiCap.available) renderRsiChart(rsiCap.sample.prices, rsiCap.sample.dates);
@@ -656,23 +645,7 @@ function renderAssetView() {
   if (macdCap.available) renderMacdChart(macdCap.sample.prices, macdCap.sample.dates);
   else $('#macd-chart').innerHTML = capabilityUnavailableHTML(macdCap);
 
-  if (!modelCap.available) {
-    if (state.training) { state.training.cancel(); state.training = null; }
-    delete state.models[asset.id];
-    drawAssetChart(asset, null);
-    $('#forecast-note').innerHTML = `Koersweergave actief. ${escapeHTML(modelCap.reason)} Indicatoren worden hierboven onafhankelijk berekend zodra hun eigen minimum is gehaald.`;
-    $('#a-signal').textContent = '—';
-    $('#a-signal-conf').textContent = 'model niet beschikbaar';
-    setAIStatus('experimenteel model niet beschikbaar');
-  } else if (state.models[asset.id] || state.chartMode !== 'line') {
-    drawAssetChart(asset, state.models[asset.id] || null);
-    updateSignalUI(asset, state.models[asset.id] || null);
-    if (!state.models[asset.id]) trainAssetModel(asset);
-  } else {
-    drawAssetChart(asset, null);
-    updateSignalUI(asset, null);
-    trainAssetModel(asset);
-  }
+  drawAssetChart(asset);
 }
 
 function renderCompareChips() {
@@ -696,36 +669,7 @@ function renderCompareChips() {
   }
 }
 
-function trainAssetModel(asset) {
-  const capability = analysisCapability(asset.id, 'model');
-  if (!capability.available) {
-    setAIStatus('model niet beschikbaar');
-    return;
-  }
-  if (state.training) state.training.cancel();
-  const prices = capability.sample.prices;
-  setAIStatus(`traint op ${asset.id}…`);
-
-  state.training = trainNetworkAsync(prices.slice(-500), {
-    epochs: 120,
-    seed: (asset.seed || 1) + 7,
-    onProgress: () => {},
-    onDone: (model) => {
-      state.training = null;
-      const fc = forecastPrices(model, prices[prices.length - 1], 30);
-      const forecastPct = (fc.median[fc.median.length - 1] / prices[prices.length - 1] - 1) * 100;
-      const full = { ...model, forecast: fc, forecastPct };
-      state.models[asset.id] = full;
-      setAIStatus('model actief ✓');
-      if (state.selectedAsset === asset.id && $('#view-asset').classList.contains('active')) {
-        drawAssetChart(asset, full);
-        updateSignalUI(asset, full);
-      }
-    },
-  });
-}
-
-function drawAssetChart(asset, model) {
+function drawAssetChart(asset) {
   const histDays = 240;
   const prices = MARKET.prices[asset.id];
   const hist = prices.slice(-histDays);
@@ -740,7 +684,7 @@ function drawAssetChart(asset, model) {
       candles: synthOHLC(prices.slice(-n - 1), asset.seed || 3).slice(1),
       yFmt: v => compactEUR(v),
     });
-    note.innerHTML = `🕯️ <b>Afgeleide candlesticks</b> (100 dagen): alleen slotkoersen zijn brondata; open/hoog/laag zijn indicatief uit opeenvolgende slotkoersen opgebouwd. Schakel terug naar <b>Lijn</b> voor de ML-projectie.`;
+    note.innerHTML = `🕯️ <b>Afgeleide candlesticks</b> (100 dagen): alleen slotkoersen zijn brondata; open/hoog/laag zijn indicatief uit opeenvolgende slotkoersen opgebouwd.`;
     return;
   }
 
@@ -757,63 +701,18 @@ function drawAssetChart(asset, model) {
     return;
   }
 
-  /* ---- lijn-modus (+ forecast + anomalieën) ---- */
+  /* ---- lijn-modus (+ statistische uitschieters) ---- */
   const anomalies = detectAnomalies(prices.slice(-histDays - 1), 3)
     .map(a => ({ index: a.index - 1, color: '#fbbf24', z: a.z }))
     .filter(a => a.index >= 0 && a.index < histDays);
 
   const series = [{ name: asset.name, color: asset.color, values: [...hist], fill: true, width: 2.2 }];
-  let band = null;
-  let allLabels = labels;
-
-  if (model) {
-    const lastDate = labels[labels.length - 1];
-    const fcLabels = [];
-    for (let i = 1; i <= model.forecast.median.length; i++) {
-      const d = new Date(lastDate);
-      d.setDate(d.getDate() + i);
-      fcLabels.push(d);
-    }
-    allLabels = [...labels, ...fcLabels];
-    series[0].values = [...hist, ...new Array(model.forecast.median.length).fill(null)];
-    series.push({
-      name: 'AI-voorspelling', color: '#c4b5fd',
-      values: [...new Array(histDays - 1).fill(null), hist[hist.length - 1], ...model.forecast.median],
-      dash: '6 5', width: 2,
-    });
-    band = {
-      upper: [hist[hist.length - 1], ...model.forecast.upper],
-      lower: [hist[hist.length - 1], ...model.forecast.lower],
-      color: 'rgba(124,107,255,0.14)',
-      offset: histDays - 1,
-    };
-  }
-
-  renderLineChart($('#asset-chart'), { labels: allLabels, series, band, yFmt: v => compactEUR(v), markers: anomalies });
+  renderLineChart($('#asset-chart'), { labels, series, yFmt: v => compactEUR(v), markers: anomalies });
 
   const anomTxt = anomalies.length
     ? ` <b>${anomalies.length} anomalie${anomalies.length > 1 ? 'ën' : ''}</b> gemarkeerd (gele stippen): dagen met een rendement van meer dan 3 standaarddeviaties — vaak nieuws-events.`
     : '';
-  if (model) {
-    const pct = model.forecastPct;
-    note.innerHTML =
-      `🧠 <b>AI-voorspelling (30 dagen):</b> het neurale netwerk verwacht een koers rond <b>${fmtEUR2.format(model.forecast.median[model.forecast.median.length - 1])}</b> ` +
-      `(<b class="${pct >= 0 ? 'pct up' : 'pct down'}">${fmtPct(pct, 1)}</b>). ` +
-      `De paarse band is een indicatieve residuband, geen gekalibreerd betrouwbaarheidsinterval. Getraind op ${model.samples} samples · eind-loss ${model.losses[model.losses.length - 1].toFixed(4)}.` +
-      anomTxt + ` <i>Experimenteel — geen beleggingsadvies.</i>`;
-  } else {
-      note.innerHTML = `⏳ Het neurale netwerk traint nu op <b>${escapeHTML(asset.name)}</b> — de voorspelling verschijnt zodra de training klaar is…` + anomTxt;
-  }
-}
-
-function updateSignalUI(asset, model) {
-  const prices = MARKET.prices[asset.id];
-  const sig = computeSignal(prices, model?.forecastPct ?? null);
-  $('#a-signal').innerHTML = `<span class="signal-badge signal-${sig.label.toLowerCase()}">${sig.label}</span>`;
-  $('#a-signal-conf').textContent = model
-    ? `${sig.strength}% signaalsterkte · incl. NN`
-    : `${sig.strength}% signaalsterkte · technisch`;
-  $('#a-signal-conf').className = 'kpi-delta muted';
+  note.innerHTML = `<b>Koershistorie:</b> de lijn toont opgeslagen dagkoersen; analyses gebruiken alleen werkelijk waargenomen intervallen.` + anomTxt;
 }
 
 function renderRsiChart(prices, dates) {
@@ -847,70 +746,14 @@ function renderMacdChart(prices, dates) {
 }
 
 /* ============================================================
-   ML LAB
+   EXPERIMENTELE MODELVERGELIJKING
    ============================================================ */
-let labTraining = null;
-
 function renderMLLab() {
   if (!ASSETS.length) return;
   const asset = assetById(state.selectedAsset) || ASSETS[0];
-  $('#nn-asset-name').textContent = asset.name;
   $('#arena-asset-name').textContent = asset.name;
-  const rng = mulberry32(7);
-  renderNetworkViz($('#nn-viz'), new NeuralNet([20, 24, 12, 1], rng));
-  renderLossChart([]);
-  runMonteCarlo();
+  $('#arena-results').innerHTML = '<div class="palette-empty">Kies “Vergelijk modellen” om een lokale, historische validatie te starten.</div>';
 }
-
-function renderLossChart(losses) {
-  const holder = $('#loss-chart');
-  if (!losses.length) {
-    holder.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#5c6580;font-size:13px">Druk op ▶ Start training om het netwerk live te trainen</div>';
-    return;
-  }
-  renderLineChart(holder, {
-    labels: losses.map((_, i) => `e${i + 1}`),
-    series: [{ name: 'loss', color: '#fb7185', values: losses, fill: true, width: 2 }],
-    yFmt: v => v.toFixed(3),
-    yMin: 0,
-  });
-}
-
-$('#btn-train').addEventListener('click', () => {
-  if (labTraining) { labTraining.cancel(); labTraining = null; }
-  const asset = assetById(state.selectedAsset) || ASSETS[0];
-  const capability = analysisCapability(asset.id, 'model');
-  if (!capability.available) { toast(`⚠️ ${capability.reason}`); return; }
-  const prices = capability.sample.prices;
-  const btn = $('#btn-train');
-  btn.textContent = '⏳ Trainen…';
-  btn.disabled = true;
-  setAIStatus(`traint op ${asset.id}…`);
-  const epochs = 150;
-
-  labTraining = trainNetworkAsync(prices.slice(-500), {
-    epochs,
-    seed: (asset.seed || 1) + 1,
-    onProgress: (epoch, losses, net) => {
-      $('#nn-epoch').textContent = `${epoch} / ${epochs}`;
-      $('#nn-loss').textContent = losses[losses.length - 1]?.toFixed(4) ?? '—';
-      renderLossChart(losses);
-      renderNetworkViz($('#nn-viz'), net);
-    },
-    onDone: (model) => {
-      labTraining = null;
-      $('#nn-samples').textContent = `${model.samples} samples`;
-      btn.textContent = '▶ Start training';
-      btn.disabled = false;
-      setAIStatus('model actief ✓');
-      toast(`🧠 Netwerk getraind op ${asset.name} — loss ${model.losses[model.losses.length - 1].toFixed(4)}`);
-      const fc = forecastPrices(model, prices[prices.length - 1], 30);
-      const forecastPct = (fc.median[fc.median.length - 1] / prices[prices.length - 1] - 1) * 100;
-      state.models[asset.id] = { ...model, forecast: fc, forecastPct };
-    },
-  });
-  $('#nn-samples').textContent = '—';
-});
 
 /* ---------- model-arena ---------- */
 $('#btn-arena').addEventListener('click', () => {
@@ -947,6 +790,12 @@ $('#btn-arena').addEventListener('click', () => {
 });
 
 /* ---------- Monte Carlo ---------- */
+const PLANNING_SCENARIOS = Object.freeze({
+  cautious: { label: 'Voorzichtig', mu: 0.03, sigma: 0.08 },
+  base: { label: 'Basis', mu: 0.05, sigma: 0.14 },
+  growth: { label: 'Groei', mu: 0.07, sigma: 0.22 },
+});
+
 function mcParams() {
   return {
     years: parseInt($('#mc-years').value, 10),
@@ -964,32 +813,26 @@ function runMonteCarlo() {
   const portfolio = currentPortfolio();
   const values = portfolio.values;
   const startValue = values[values.length - 1];
-  const positions = currentPositions();
-  if (startValue <= 0 || !portfolioAnalysisAvailable(positions, 730)) {
-    $('#mc-meta').textContent = 'onvoldoende bron-gedekte historie';
-    $('#mc-results').innerHTML = unavailableHTML(730);
+  if (startValue <= 0) {
+    $('#mc-meta').textContent = 'nog geen portefeuillewaarde';
+    $('#mc-results').innerHTML = '<div class="palette-empty">Voeg eerst vermogen toe om een scenario te berekenen.</div>';
     const ctx = $('#mc-canvas').getContext('2d');
     ctx.clearRect(0, 0, $('#mc-canvas').width, $('#mc-canvas').height);
     return;
   }
-
-  const adjusted = cashflowAdjustedReturns(state.txs, values, portfolio.ledger).returns.slice(-731);
-  const rets = adjusted.filter(r => Number.isFinite(r) && r > -1).map(r => Math.log1p(r));
-  const mean = rets.reduce((s, r) => s + r, 0) / (rets.length || 1);
-  const std = Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (rets.length || 1));
-  const mu = Math.max(-0.1, Math.min(0.14, mean * CALENDAR_DAYS_PER_YEAR * 0.6));
-  const sigma = Math.max(0.08, Math.min(0.45, std * Math.sqrt(CALENDAR_DAYS_PER_YEAR)));
+  const scenario = PLANNING_SCENARIOS[state.mcScenario] || PLANNING_SCENARIOS.base;
+  const { mu, sigma } = scenario;
 
   const mc = monteCarlo({ startValue, monthly, years, sims, mu, sigma });
   renderMonteCarlo($('#mc-canvas'), mc, startValue);
 
-  $('#mc-meta').textContent = `μ ${(mu * 100).toFixed(1).replace('.', ',')}% · σ ${(sigma * 100).toFixed(1).replace('.', ',')}% (cashflow-gecorrigeerd; historisch scenario)`;
+  $('#mc-meta').textContent = `${scenario.label}: rendement ${(mu * 100).toFixed(0)}%/jr · volatiliteit ${(sigma * 100).toFixed(0)}%/jr`;
 
   const last = mc.bands;
   const end = i => last[i][last[i].length - 1];
   $('#mc-results').innerHTML = `
     <div class="mc-result"><div class="mc-r-label">Pessimistisch (p5)</div><div class="mc-r-val" style="color:var(--red)">${compactEUR(end('p5'))}</div></div>
-    <div class="mc-result"><div class="mc-r-label">Verwacht (mediaan)</div><div class="mc-r-val" style="color:var(--accent-2)">${compactEUR(end('p50'))}</div></div>
+    <div class="mc-result"><div class="mc-r-label">Mediaan scenario (p50)</div><div class="mc-r-val" style="color:var(--accent-2)">${compactEUR(end('p50'))}</div></div>
     <div class="mc-result"><div class="mc-r-label">Optimistisch (p95)</div><div class="mc-r-val" style="color:var(--green)">${compactEUR(end('p95'))}</div></div>`;
 }
 
@@ -998,6 +841,14 @@ function runMonteCarlo() {
     clearTimeout(state.mcTimer);
     state.mcTimer = setTimeout(runMonteCarlo, 60);
   });
+});
+
+$('#mc-scenario').addEventListener('click', event => {
+  const button = event.target.closest('button[data-scenario]');
+  if (!button) return;
+  state.mcScenario = button.dataset.scenario;
+  $$('#mc-scenario button').forEach(item => item.classList.toggle('active', item === button));
+  runMonteCarlo();
 });
 
 /* ============================================================
@@ -1098,7 +949,7 @@ function runBacktest(animate) {
   if (hyst.metrics.trades < klassiek.metrics.trades) {
     verdicts.push({ icon: '🔇', text: `<b>Hysterese in actie:</b> ${hyst.metrics.trades} trades in plaats van ${klassiek.metrics.trades} bij klassiek. Minder heen-en-weer gehandel rond de drempel = minder kosten en minder whipsaw-verliezen.` });
   }
-  verdicts.push({ icon: '🎛️', text: `Schuif aan de <b>signaaldrempel</b> en zie hoe de resultaten verspringen. Als een strategie alleen werkt bij precies één drempelwaarde, heb je geen strategie maar een toevalstreffer (overfitting). Robuuste strategieën blijven redelijk over een héle range van drempels.` });
+  verdicts.push({ icon: '🎛️', text: `Schuif aan de <b>strategiedrempel</b> en zie hoe de resultaten verspringen. Als een strategie alleen werkt bij precies één drempelwaarde, heb je geen strategie maar een toevalstreffer (overfitting). Robuuste strategieën blijven redelijk over een héle range van drempels.` });
   $('#bt-verdict').innerHTML = verdicts.map(v => `<div class="ai-insight"><div class="ai-icon">${v.icon}</div><div>${v.text}</div></div>`).join('');
 }
 
@@ -1152,7 +1003,7 @@ function renderInsights() {
     shLabel.className = 'kpi-delta ' + (risk.sharpe > 1 ? 'up' : risk.sharpe > 0.5 ? 'muted' : 'down');
     shLabel.title = `Huidige-weging-proxy op ${risk.sampling.sampleCount} gezamenlijke waargenomen intervallen.${excludedNames.length ? ` Uitgesloten: ${excludedNames.join(', ')}.` : ''}`;
   }
-  renderFrontierSection(riskSelection.eligible, excludedNames);
+  renderTargetAllocation(positions, portfolio.cash);
   renderCorrelation(riskSelection.eligible, excludedNames);
 
   if (!state.twr) state.twr = twrSeries(state.txs, portfolio.values, portfolio.ledger);
@@ -1178,7 +1029,7 @@ function renderInsights() {
   if (points.length) renderScatter($('#scatter-chart'), points, v => v.toFixed(0) + '%', v => v.toFixed(0) + '%');
   else $('#scatter-chart').innerHTML = '<div class="palette-empty">Geen positie heeft voldoende waargenomen koersen voor risico versus rendement.</div>';
 
-  renderAIInsights(positions, total, {
+  renderPortfolioChecks(positions, total, {
     vol: risk.available ? risk.vol : 0,
     sharpe: risk.available ? risk.sharpe : 0,
     mdd: risk.available ? risk.mdd : 0,
@@ -1188,37 +1039,72 @@ function renderInsights() {
   });
 }
 
-/* ---------- efficient frontier ---------- */
-function renderFrontierSection(positions, excluded = []) {
-  const canvas = $('#ef-canvas');
-  const advice = $('#ef-advice');
-  const samplingEl = $('#ef-sampling');
-  if (positions.length < 2) {
-    const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    advice.innerHTML = '<div class="palette-empty">Minimaal 2 posities nodig voor portefeuille-optimalisatie.</div>';
-    samplingEl.textContent = 'Geen gezamenlijke steekproef berekend.';
-    $('#btn-max-sharpe').disabled = true;
-    return;
-  }
-  if (!state.ef) state.ef = efficientFrontier(positions);
-  const ef = state.ef;
-  samplingEl.textContent = jointSamplingDescription(ef.sampling) + (excluded.length ? ` · uitgesloten: ${excluded.join(', ')}` : '');
-  $('#btn-max-sharpe').disabled = !ef.available;
-  if (!ef.available) {
-    const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    advice.innerHTML = `<div class="palette-empty">${escapeHTML(ef.reason)}</div>`;
-    return;
-  }
-  renderFrontier(canvas, {
-    points: ef.points, frontier: ef.frontier, current: ef.current, maxSharpe: ef.maxSharpe,
-    onPick: (pt) => showRebalanceAdvice(ef, pt),
-  });
+/* ---------- doelallocatie ---------- */
+const TARGETS_KEY = 'vermogen_targets_v1';
+
+function loadTargetAllocations() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TARGETS_KEY) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed)
+      .filter(([id, value]) => (id === 'CASH' || assetById(id)) && Number.isFinite(Number(value)))
+      .map(([id, value]) => [id, Math.max(0, Math.min(100, Number(value)))]));
+  } catch (error) { return {}; }
 }
 
-$('#btn-max-sharpe').addEventListener('click', () => {
-  if (state.ef?.available) showRebalanceAdvice(state.ef, state.ef.maxSharpe);
+function currentAllocationTargets(positions, cash) {
+  const total = positions.reduce((sum, position) => sum + position.value, 0) + Math.max(0, cash || 0);
+  if (total <= 0) return {};
+  return Object.fromEntries([
+    ...positions.map(position => [position.asset.id, position.value / total * 100]),
+    ['CASH', Math.max(0, cash || 0) / total * 100],
+  ]);
+}
+
+function targetInputs() {
+  return Object.fromEntries([...$$('#target-allocation input[data-target-id]')].map(input => [input.dataset.targetId, Number(input.value)]));
+}
+
+function renderTargetAllocation(positions, cash, override = null) {
+  const stored = override || loadTargetAllocations();
+  const hasStored = Object.keys(stored).length > 0;
+  const targets = hasStored ? stored : currentAllocationTargets(positions, cash);
+  const result = allocationDrift(positions, cash, targets);
+  $('#target-allocation').innerHTML = `
+    <div class="table-wrap"><table class="holdings-table target-table">
+      <thead><tr><th>Onderdeel</th><th>Huidig</th><th>Jouw doel</th><th>Afwijking</th><th>Waardeverschil</th></tr></thead>
+      <tbody>${result.rows.map(row => `
+        <tr style="cursor:default">
+          <td><b>${escapeHTML(row.name || row.id)}</b>${row.id === 'CASH' ? '' : ` <span class="muted">(${escapeHTML(row.id)})</span>`}</td>
+          <td>${row.currentPct.toFixed(1).replace('.', ',')}%</td>
+          <td><input class="input target-input" type="number" min="0" max="100" step="0.1" value="${+row.targetPct.toFixed(4)}" data-target-id="${escapeHTML(row.id)}" aria-label="Doelpercentage ${escapeHTML(row.name || row.id)}">%</td>
+          <td class="${Math.abs(row.driftPct) < 0.5 ? 'muted' : row.driftPct > 0 ? 'pct up' : 'pct down'}">${row.driftPct > 0 ? '+' : ''}${row.driftPct.toFixed(1).replace('.', ',')} pp</td>
+          <td>${fmtSignedEUR(row.valueDifference)}</td>
+        </tr>`).join('')}</tbody>
+    </table></div>`;
+  $('#target-summary').textContent = `${hasStored ? 'Bewaarde' : 'Huidige'} doelen tellen op tot ${result.targetTotal.toFixed(1).replace('.', ',')}%. Waardeverschil = huidige waarde min jouw doelwaarde; dit is geen transactieadvies.`;
+}
+
+$('#targets-current').addEventListener('click', () => {
+  const portfolio = currentPortfolio();
+  renderTargetAllocation(currentPositions(), portfolio.cash, currentAllocationTargets(currentPositions(), portfolio.cash));
+});
+
+$('#targets-save').addEventListener('click', () => {
+  const targets = targetInputs();
+  if (Object.values(targets).some(value => !Number.isFinite(value) || value < 0 || value > 100)) {
+    toast('⚠️ Vul per onderdeel een percentage tussen 0 en 100 in');
+    return;
+  }
+  const total = Object.values(targets).reduce((sum, value) => sum + value, 0);
+  if (Math.abs(total - 100) > 0.05) {
+    toast(`⚠️ Doelpercentages tellen op tot ${total.toFixed(1).replace('.', ',')}%; maak dit 100%`);
+    return;
+  }
+  localStorage.setItem(TARGETS_KEY, JSON.stringify(targets));
+  notifyPersistentChange('targets');
+  renderTargetAllocation(currentPositions(), currentPortfolio().cash);
+  toast('✓ Doelallocatie bewaard');
 });
 
 function jointSamplingDescription(sampling) {
@@ -1228,34 +1114,6 @@ function jointSamplingDescription(sampling) {
   const first = fmtDate.format(localDateFromKey(sampling.firstDate));
   const last = fmtDate.format(localDateFromKey(sampling.lastDate));
   return `${sampling.sampleCount} gezamenlijke waargenomen intervallen (${first}–${last}); doorgetrokken kalenderdagen uitgesloten · annualisatie ${sampling.periodsPerYear.toFixed(0)} periodes/jaar.`;
-}
-
-function showRebalanceAdvice(ef, target) {
-  const rows = rebalanceAdvice(ef, target);
-  const advice = $('#ef-advice');
-  const head = `
-    <div class="advice-head">
-      <span>🎯 Gekozen portefeuille: <b>μ ${(target.mu * 100).toFixed(1).replace('.', ',')}%</b> verwacht rendement · <b>σ ${(target.sig * 100).toFixed(1).replace('.', ',')}%</b> risico · Sharpe <b>${target.sharpe.toFixed(2).replace('.', ',')}</b></span>
-      <span style="color:var(--text-3)">(nu: μ ${(ef.current.mu * 100).toFixed(1).replace('.', ',')}% · σ ${(ef.current.sig * 100).toFixed(1).replace('.', ',')}% · Sharpe ${ef.current.sharpe.toFixed(2).replace('.', ',')})</span>
-    </div>`;
-  if (!rows.length) {
-    advice.innerHTML = head + '<div class="palette-empty">Je zit al vrijwel op deze verdeling — geen transacties nodig.</div>';
-    return;
-  }
-  advice.innerHTML = head + `
-    <table class="advice-table">
-      <thead><tr><th>Actie</th><th>Asset</th><th>Bedrag</th><th>≈ Aantal</th><th>Weging</th></tr></thead>
-      <tbody>${rows.map(r => `
-        <tr>
-          <td><span class="tx-badge ${r.action === 'Koop' ? 'tx-buy' : 'tx-sell'}">${r.action}</span></td>
-          <td><b>${escapeHTML(r.asset.name)}</b> <span style="color:var(--text-3)">(${escapeHTML(r.asset.id)})</span></td>
-          <td><b>${fmtEUR.format(r.amount)}</b></td>
-          <td>${fmtNum.format(+r.qty.toFixed(4))}</td>
-          <td>${r.fromPct.toFixed(0)}% → <b>${r.toPct.toFixed(0)}%</b></td>
-        </tr>`).join('')}
-      </tbody>
-    </table>
-    <p class="explain">Gebaseerd op gezamenlijke waargenomen koersintervallen; cash blijft buiten de optimizer. Historische rendementen kunnen afwijken van de toekomst. Geen beleggingsadvies.</p>`;
 }
 
 /* ---------- correlatie ---------- */
@@ -1271,7 +1129,7 @@ function renderCorrelation(positions, excluded = []) {
   }
   const corr = analysis.matrix;
   renderHeatmap($('#corr-heatmap'), ids, corr);
-  // hoogste paar bewaren voor AI-observaties
+  // hoogste paar bewaren voor de regelgebaseerde portefeuillecontroles
   let maxPair = null;
   for (let i = 0; i < ids.length; i++)
     for (let j = i + 1; j < ids.length; j++)
@@ -1314,15 +1172,15 @@ function runStress(positions, scenario, cash = 0) {
   renderReturnBars($('#stress-bars'), res.rows.map(r => ({ name: r.asset.id, pct: r.shock * 100 })));
 }
 
-/* ---------- AI-observaties ---------- */
-function renderAIInsights(positions, total, m) {
+/* ---------- regelgebaseerde portefeuillecontroles ---------- */
+function renderPortfolioChecks(positions, total, m) {
   const insights = [];
   const top = positions[0];
   const topW = (top.value / total) * 100;
   const topName = escapeHTML(top.asset.name);
 
   if (topW > 35) {
-    insights.push({ icon: '⚠️', text: `<b>Concentratierisico:</b> ${topName} is <b>${topW.toFixed(0)}%</b> van je portefeuille. Eén slecht kwartaal van deze positie raakt je hele vermogen — overweeg af te romen richting je breedste positie.` });
+    insights.push({ icon: '⚠️', text: `<b>Concentratierisico:</b> ${topName} is <b>${topW.toFixed(0)}%</b> van je portefeuille. Een sterke daling van deze positie heeft daardoor relatief veel effect op het totaal.` });
   } else {
     insights.push({ icon: '✅', text: `<b>Spreiding:</b> je grootste positie (${topName}) is ${topW.toFixed(0)}% van het geheel — geen enkele positie domineert.` });
   }
@@ -1335,7 +1193,7 @@ function renderAIInsights(positions, total, m) {
   const crypto = positions.filter(p => p.asset.type === 'Crypto');
   const cryptoW = crypto.reduce((s, p) => s + p.value, 0) / total * 100;
   if (cryptoW > 25) {
-    insights.push({ icon: '🎢', text: `<b>Crypto-blootstelling:</b> ${cryptoW.toFixed(0)}% van je portefeuille is crypto. Dat verklaart een flink deel van je volatiliteit van ${(m.vol * 100).toFixed(0)}%.` });
+    insights.push({ icon: '🎢', text: `<b>Crypto-blootstelling:</b> ${cryptoW.toFixed(0)}% van je portefeuille is crypto.${m.riskAvailable ? ` Dat kan een flink deel van de gemeten volatiliteit van ${(m.vol * 100).toFixed(0)}% verklaren.` : ' Er is nog onvoldoende gezamenlijke koershistorie om de portefeuillevolatiliteit betrouwbaar te meten.'}` });
   } else if (cryptoW > 0) {
     insights.push({ icon: '🪙', text: `<b>Crypto:</b> met ${cryptoW.toFixed(0)}% blootstelling blijft de impact van crypto-volatiliteit beheersbaar.` });
   }
@@ -1344,20 +1202,18 @@ function renderAIInsights(positions, total, m) {
   const worst = [...positions].sort((a, b) => a.gainPct - b.gainPct)[0];
   insights.push({ icon: '🏆', text: `<b>Beste positie:</b> ${escapeHTML(best.asset.name)} met ${fmtPct(best.gainPct, 1)} rendement (${fmtSignedEUR(best.gain)}).` });
   if (worst.gainPct < 0) {
-    insights.push({ icon: '📉', text: `<b>Zwakste positie:</b> ${escapeHTML(worst.asset.name)} staat op ${fmtPct(worst.gainPct, 1)}. Het AI-signaal hiervoor is momenteel "<b>${escapeHTML(computeSignal(MARKET.prices[worst.asset.id]).label)}</b>".` });
+    insights.push({ icon: '📉', text: `<b>Zwakste positie:</b> ${escapeHTML(worst.asset.name)} staat op ${fmtPct(worst.gainPct, 1)} (${fmtSignedEUR(worst.gain)}). Dit beschrijft alleen het gerealiseerde en ongerealiseerde verleden.` });
   }
 
-  if (state.ef?.available && state.ef.maxSharpe.sharpe > state.ef.current.sharpe + 0.15) {
-    insights.push({ icon: '🎯', text: `<b>Optimalisatie mogelijk:</b> de max-Sharpe portefeuille van jouw eigen assets haalt een Sharpe van ${state.ef.maxSharpe.sharpe.toFixed(2).replace('.', ',')} tegenover ${state.ef.current.sharpe.toFixed(2).replace('.', ',')} nu. Klik in de frontier-grafiek voor het herbalanceringsadvies.` });
-  }
-
-  if (m.sharpe > 1) {
-    insights.push({ icon: '🧠', text: `<b>Risico-rendement:</b> met een Sharpe-ratio van ${m.sharpe.toFixed(2)} word je goed beloond per eenheid risico. Max. drawdown was −${(m.mdd * 100).toFixed(0)}%.` });
+  if (!m.riskAvailable) {
+    insights.push({ icon: 'ℹ️', text: '<b>Risico-rendement:</b> nog niet beoordeeld, omdat er onvoldoende gezamenlijke waargenomen koersintervallen zijn.' });
+  } else if (m.sharpe > 1) {
+    insights.push({ icon: '📐', text: `<b>Risico-rendement:</b> de historische Sharpe-ratio is ${m.sharpe.toFixed(2)} en de gemeten maximale drawdown −${(m.mdd * 100).toFixed(0)}%. Dit is een terugblik, geen verwachting.` });
   } else {
-    insights.push({ icon: '🧠', text: `<b>Risico-rendement:</b> je Sharpe-ratio van ${m.sharpe.toFixed(2)} suggereert dat het rendement mager is voor het risico dat je loopt (max. drawdown −${(m.mdd * 100).toFixed(0)}%).` });
+    insights.push({ icon: '📐', text: `<b>Risico-rendement:</b> de historische Sharpe-ratio is ${m.sharpe.toFixed(2)} bij een gemeten maximale drawdown van −${(m.mdd * 100).toFixed(0)}%. Dit is een terugblik, geen verwachting.` });
   }
 
-  $('#ai-insights').innerHTML = insights.map(i =>
+  $('#portfolio-checks').innerHTML = insights.map(i =>
     `<div class="ai-insight"><div class="ai-icon">${i.icon}</div><div>${i.text}</div></div>`).join('');
 }
 
@@ -1959,16 +1815,15 @@ function paletteCommands() {
   const cmds = [
     { icon: '▦', label: 'Ga naar Dashboard', hint: 'navigatie', run: () => gotoView('dashboard') },
     { icon: '◉', label: 'Analyse · Asset', hint: 'navigatie', run: () => gotoView('asset') },
-    { icon: '⚛', label: 'Ga naar ML Lab', hint: 'navigatie', run: () => gotoView('mllab') },
     { icon: '▶', label: 'Analyse · Strategie', hint: 'navigatie', run: () => gotoView('backtest') },
     { icon: '◔', label: 'Analyse · Portefeuille', hint: 'navigatie', run: () => gotoView('insights') },
+    { icon: '◎', label: 'Analyse · Planning', hint: 'navigatie', run: () => gotoView('planning') },
     { icon: '⇄', label: 'Ga naar Transacties', hint: 'navigatie', run: () => gotoView('transactions') },
     { icon: '＋', label: 'Nieuwe transactie', hint: 'actie', run: () => openTxModal() },
-    { icon: '🧠', label: 'Train neuraal netwerk', hint: 'actie', run: () => { gotoView('mllab'); setTimeout(() => $('#btn-train').click(), 150); } },
-    { icon: '⚔', label: 'Vergelijk ML-modellen (arena)', hint: 'actie', run: () => { gotoView('mllab'); setTimeout(() => $('#btn-arena').click(), 150); } },
     { icon: '📥', label: 'Importeer portfolio (JSON/CSV)', hint: 'actie', run: () => { gotoView('transactions'); setTimeout(() => openImportPicker($('#btn-import')), 150); } },
     { icon: '⚖', label: 'Toggle benchmark (vs. VWRL)', hint: 'actie', run: () => { gotoView('dashboard'); setTimeout(() => $('#btn-benchmark').click(), 100); } },
   ];
+  if (experimentsEnabled()) cmds.push({ icon: '⚗', label: 'Analyse · Experimenten', hint: 'optioneel', run: () => gotoView('mllab') });
   for (const a of ASSETS) {
     cmds.push({ icon: '◉', label: `Analyseer ${a.name} (${a.id})`, hint: a.type, run: () => { state.selectedAsset = a.id; gotoView('asset'); } });
     cmds.push({ icon: '▶', label: `Backtest ${a.name} (${a.id})`, hint: a.type, run: () => { state.selectedAsset = a.id; gotoView('backtest'); } });
@@ -2167,13 +2022,12 @@ function renderAfterPriceRefresh(updated) {
   if (!updated.length) return;
   invalidateDerived();
   state.twr = null;
-  delete state.models;
-  state.models = {};
   const active = document.querySelector('.view.active')?.id;
   if (active === 'view-dashboard') renderDashboard(false);
   else if (active === 'view-asset') renderAssetView();
   else if (active === 'view-backtest') renderBacktestView();
   else if (active === 'view-insights') renderInsights();
+  else if (active === 'view-planning') runMonteCarlo();
   else if (active === 'view-settings') renderSettings();
   runAlertCheck(true);
 }
@@ -2274,12 +2128,12 @@ function refreshMarketDayBoundary() {
   applyLiveHistory();
   invalidateDerived();
   state.twr = null;
-  state.models = {};
   const active = document.querySelector('.view.active')?.id;
   if (active === 'view-dashboard') renderDashboard(false);
   else if (active === 'view-asset') renderAssetView();
   else if (active === 'view-backtest') renderBacktestView();
   else if (active === 'view-insights') renderInsights();
+  else if (active === 'view-planning') runMonteCarlo();
   else if (active === 'view-transactions') renderTransactions();
   else if (active === 'view-dca') renderDca();
   else if (active === 'view-settings') renderSettings();
@@ -2320,7 +2174,7 @@ window.addEventListener('resize', () => {
     if (active === 'view-dashboard') renderDashboard(false);
     if (active === 'view-asset') renderAssetView();
     if (active === 'view-insights') renderInsights();
-    if (active === 'view-mllab') runMonteCarlo();
+    if (active === 'view-planning') runMonteCarlo();
     if (active === 'view-backtest') runBacktest(false);
   }, 180);
 });
@@ -2374,6 +2228,7 @@ function rerenderActiveViewForTheme() {
   else if (active === 'view-mllab') renderMLLab();
   else if (active === 'view-backtest') renderBacktestView();
   else if (active === 'view-insights') renderInsights();
+  else if (active === 'view-planning') runMonteCarlo();
 }
 
 $('#theme-quick-toggle').addEventListener('click', () => {
@@ -2389,6 +2244,8 @@ document.addEventListener('vermogen-theme-change', () => {
 
 function renderSettings() {
   renderThemeControls();
+  syncExperimentVisibility();
+  $('#set-experiments').checked = experimentsEnabled();
   const consent = networkConsentEnabled();
   $('#set-network-consent').checked = consent;
   const autoInput = $('#set-auto-refresh');
@@ -2453,6 +2310,13 @@ function renderSettings() {
   }
   renderAlertList();
 }
+
+$('#set-experiments').addEventListener('change', event => {
+  localStorage.setItem(EXPERIMENTS_KEY, event.target.checked ? 'yes' : 'no');
+  syncExperimentVisibility();
+  updateAnalysisNavigation();
+  toast(event.target.checked ? '⚗ Experimenten zichtbaar binnen Analyse' : 'Experimenten verborgen');
+});
 
 $('#set-network-consent').addEventListener('change', e => {
   setNetworkConsent(e.target.checked);
@@ -2658,6 +2522,7 @@ $('#al-add').addEventListener('click', () => {
    ============================================================ */
 try {
   renderThemeControls();
+  syncExperimentVisibility();
   initializeAutomaticBackup();
   loadWatchAssets();      // watch-only assets (catalogus) registreren
   state.watchlist = loadWatchlist();
@@ -2675,11 +2540,6 @@ try {
     .catch(error => savePriceRefreshMeta({ completedAt: Date.now(), lastError: cleanDisplayText(error?.message || 'Startverversing mislukt.', 160) }))
     .finally(() => syncAutoRefreshTimer());
   runAlertCheck(false);
-  // warm alvast een model op voor de grootste positie (achtergrond)
-  setTimeout(() => {
-    const pos2 = currentPositions();
-    if (pos2.length && analysisAvailable(pos2[0].asset.id, 500)) trainAssetModel(pos2[0].asset);
-  }, 800);
 } catch (e) {
   console.error('Init-fout:', e);
   toast('⚠️ Er ging iets mis bij het laden — de app blijft bruikbaar. (' + e.message + ')');
@@ -2703,7 +2563,7 @@ $('#bt-tune').addEventListener('click', () => {
   const fmtCell = v => `<span class="pct ${v >= 0 ? 'up' : 'down'}">${fmtPct(v, 1)}</span>`;
   $('#bt-tune-result').innerHTML = `
     <div class="card">
-      <div class="card-head"><h2>🎯 Auto-tune — walk-forward validatie <span class="tag tag-ai">${a.name}</span></h2></div>
+      <div class="card-head"><h2>🎯 Auto-tune — walk-forward validatie <span class="tag">${a.name}</span></h2></div>
       <div class="table-wrap"><table class="holdings-table">
         <thead><tr><th>Strategie</th><th>Beste drempel</th><th>In-sample (${tune.isDays}d, geoptimaliseerd)</th><th>Out-of-sample (${tune.oosDays}d, eerlijk)</th><th>B&H out-of-sample</th></tr></thead>
         <tbody>${tune.results.map(r => `
@@ -2738,22 +2598,6 @@ $('#holdings-head').addEventListener('click', e => {
 /* ============================================================
    DCA-PLANNEN
    ============================================================ */
-const DCA_MODE_TEXT = {
-  fixed: 'Vast bedrag: elke maand exact hetzelfde bedrag — klassieke DCA.',
-  ai: 'AI-gestuurd: het maandbedrag schaalt mee met het ensemble-signaal (0,5×–1,75×). Extra inleg bij oversold (RSI < 30) of een koopsignaal, minder bij euforie. Contrair — je koopt meer als het goedkoop voelt en minder als iedereen juicht.',
-};
-let dcaMode = 'fixed';
-
-$('#dca-mode').addEventListener('click', e => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
-  $$('#dca-mode button').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  dcaMode = btn.dataset.mode;
-  $('#dca-mode-explain').textContent = DCA_MODE_TEXT[dcaMode];
-  renderDcaPreview();
-});
-
 function renderDca() {
   if (!ASSETS.length) return;
   renderDcaPreview();
@@ -2774,7 +2618,10 @@ function renderDcaPreview() {
   const holder = $('#dca-preview');
   if (!asset || amount <= 0) { holder.innerHTML = ''; return; }
   const sim = simulateDca(asset, amount, day, 12);
-  if (!sim) { holder.innerHTML = unavailableHTML(Math.min(HISTORY_DAYS, Math.ceil(12 * 31))); return; }
+  if (!sim) {
+    holder.innerHTML = '<div class="palette-empty">DCA-simulatie geblokkeerd: een recente eindkoers en waargenomen bronkoersen rond eerdere maandtermijnen zijn nodig. Laat de koersverversing afronden of haal de historie opnieuw op bij Instellingen.</div>';
+    return;
+  }
   const a = assetById(asset);
   const card = (title, s) => `
     <div class="dca-preview-card">
@@ -2786,10 +2633,7 @@ function renderDcaPreview() {
     </div>`;
   holder.innerHTML = `
     <p class="explain" style="margin-bottom:0">📊 <b>Simulatie:</b> was dit plan 12 maanden geleden gestart op ${escapeHTML(a.name)}:</p>
-    <div class="dca-preview-grid">
-      ${card('Vast bedrag', sim.fixed)}
-      ${card('AI-gestuurd', sim.ai)}
-    </div>`;
+    <div class="dca-preview-grid">${card('Vast bedrag', sim.fixed)}</div>`;
 }
 ['dca-asset', 'dca-amount', 'dca-day'].forEach(id => $(`#${id}`).addEventListener('input', renderDcaPreview));
 
@@ -2801,7 +2645,7 @@ $('#dca-create').addEventListener('click', () => {
     id: 'plan-' + Date.now(),
     name: cleanDisplayText(name || `${fmtEUR.format(amount)}/mnd → ${asset}`, 80),
     asset, amount, day,
-    mode: dcaMode,
+    mode: 'fixed',
     active: true,
     createdAt: new Date().toISOString(),
     lastRun: null,
@@ -2824,31 +2668,40 @@ function renderDcaPlans() {
     const a = assetById(plan.asset) || { name: plan.asset, id: plan.asset, color: '#5c6580' };
     const stats = dcaPlanStats(plan, state.txs);
     const next = nextDcaDate(plan);
-    const mult = plan.mode === 'ai' ? dcaAiMultiplier(plan.asset, HISTORY_DAYS - 1) : 1;
     const card = document.createElement('div');
     card.className = 'dca-plan-card';
     card.innerHTML = `
       <div class="asset-dot" style="background:${a.color}">${a.id.slice(0, 4)}</div>
       <div class="dca-plan-info">
         <div class="dca-plan-title">${escapeHTML(plan.name)}
-          <span class="tag ${plan.mode === 'ai' ? 'tag-ai' : 'tag-dca'}">${plan.mode === 'ai' ? 'AI-gestuurd' : 'vast'}</span>
-          ${plan.active ? '' : '<span class="tag tag-paused">gepauzeerd</span>'}
+          <span class="tag tag-dca">vast</span>
+          ${plan.migrationRequired ? '<span class="tag tag-paused">omzetting nodig</span>' : plan.active ? '' : '<span class="tag tag-paused">gepauzeerd</span>'}
         </div>
         <div class="dca-plan-sub">${fmtEUR.format(plan.amount)}/maand → ${escapeHTML(a.name)} · dag ${plan.day}<br>
-        volgende: <b>${fmtDate.format(next)}</b>${plan.mode === 'ai' ? ` · verwacht ${fmtEUR.format(plan.amount * mult)} (signaal ${mult}×)` : ''}${plan.blockedAt ? '<br><span class="pct down">wacht op een waargenomen koers voor een openstaande termijn</span>' : ''}</div>
+        volgende: <b>${fmtDate.format(next)}</b>${plan.migrationRequired ? '<br><span class="pct down">Legacy variabele inleg is veilig gepauzeerd; zet dit plan expliciet om naar het vaste bedrag hierboven.</span>' : ''}${plan.blockedAt ? '<br><span class="pct down">wacht op een waargenomen koers voor een openstaande termijn</span>' : ''}</div>
       </div>
       <div class="dca-stat"><div class="v">${stats.runs}</div><div class="l">termijnen</div></div>
       <div class="dca-stat"><div class="v">${fmtEUR.format(stats.invested)}</div><div class="l">ingelegd</div></div>
       <div class="dca-stat"><div class="v">${fmtEUR.format(stats.value)}</div><div class="l">waarde nu</div></div>
       <div class="dca-stat"><div class="v ${stats.ret >= 0 ? 'pct up' : 'pct down'}">${fmtPct(stats.ret, 1)}</div><div class="l">rendement</div></div>
       <div class="head-controls">
-        <button class="btn btn-ghost btn-xs" data-act="toggle">${plan.active ? '⏸ Pauzeer' : '▶ Hervat'}</button>
+        ${plan.migrationRequired
+          ? '<button class="btn btn-primary btn-xs" data-act="migrate">Omzetten naar vast bedrag</button>'
+          : `<button class="btn btn-ghost btn-xs" data-act="toggle">${plan.active ? '⏸ Pauzeer' : '▶ Hervat'}</button>`}
         <button class="btn btn-ghost btn-xs btn-danger" data-act="del">✕</button>
       </div>`;
-    card.querySelector('[data-act="toggle"]').addEventListener('click', () => {
+    card.querySelector('[data-act="toggle"]')?.addEventListener('click', () => {
       plan.active = !plan.active;
       saveDcaPlans(plans);
       renderDcaPlans();
+    });
+    card.querySelector('[data-act="migrate"]')?.addEventListener('click', () => {
+      plan.migrationRequired = false;
+      plan.active = plan.resumeAfterMigration !== false;
+      delete plan.resumeAfterMigration;
+      saveDcaPlans(plans);
+      renderDcaPlans();
+      toast(`✓ ${plan.name} gebruikt voortaan steeds ${fmtEUR.format(plan.amount)}`);
     });
     card.querySelector('[data-act="del"]').addEventListener('click', () => {
       if (!confirm(`Plan "${plan.name}" verwijderen? Al geboekte transacties blijven staan.`)) return;

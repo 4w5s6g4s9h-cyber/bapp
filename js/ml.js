@@ -275,36 +275,6 @@ function sharpeFromReturns(returns, rf = 0.02) {
   return ((mean * CALENDAR_DAYS_PER_YEAR) - rf) / (std * Math.sqrt(CALENDAR_DAYS_PER_YEAR));
 }
 
-// ---------- Ensemble-signaal ----------
-/**
- * Combineert momentum (RSI), trend (SMA50 vs SMA200), MACD en
- * eventueel de NN-voorspelling tot één score in [-1, 1].
- */
-function computeSignal(prices, nnForecastPct = null) {
-  const r = rsi(prices, 14);
-  const lastRsi = r[r.length - 1] ?? 50;
-  const sma50 = sma(prices, 50), sma200 = sma(prices, 200);
-  const s50 = sma50[sma50.length - 1], s200 = sma200[sma200.length - 1];
-  const { hist } = macd(prices);
-  const lastHist = hist[hist.length - 1] || 0;
-  const price = prices[prices.length - 1];
-
-  // componenten in [-1, 1]
-  const rsiScore = lastRsi < 30 ? 1 : lastRsi > 70 ? -1 : (50 - lastRsi) / 40;
-  const trendScore = s50 && s200 ? Math.max(-1, Math.min(1, (s50 / s200 - 1) * 12)) : 0;
-  const macdScore = Math.max(-1, Math.min(1, (lastHist / price) * 150));
-  const nnScore = nnForecastPct === null ? 0 : Math.max(-1, Math.min(1, nnForecastPct / 6));
-
-  const hasNN = nnForecastPct !== null;
-  const score = hasNN
-    ? 0.25 * rsiScore + 0.3 * trendScore + 0.15 * macdScore + 0.3 * nnScore
-    : 0.35 * rsiScore + 0.42 * trendScore + 0.23 * macdScore;
-
-  const label = score > 0.18 ? 'Koop' : score < -0.18 ? 'Verkoop' : 'Houd';
-  const strength = Math.min(100, Math.round(Math.abs(score) * 100));
-  return { score, label, strength, rsi: lastRsi, trendScore };
-}
-
 // ---------- Monte Carlo ----------
 /**
  * Simuleert vermogensontwikkeling met maandelijkse inleg.
@@ -353,11 +323,11 @@ function monteCarlo({ startValue, monthly, years, sims, mu, sigma, seed = 1234 }
 }
 
 /* ============================================================
-   Uitbreidingen: signaal per dag, ridge-regressie, model-arena,
+   Uitbreidingen: technische strategiescore, ridge-regressie, model-arena,
    anomaliedetectie (voor backtest, arena en asset-analyse)
    ============================================================ */
 
-/** Ensemble-score per dag (zelfde formule als computeSignal, technisch deel). */
+/** Transparante technische score per dag voor de strategietest. */
 function dailySignalScores(prices) {
   const r = rsi(prices, 14);
   const s50 = sma(prices, 50), s200 = sma(prices, 200);

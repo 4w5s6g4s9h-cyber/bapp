@@ -2,7 +2,7 @@
 
 Vermogen is een statische browserapp voor het importeren en analyseren van een eigen portefeuille. Er is geen applicatiebackend, account of cloudsynchronisatie. Portfoliodata staat in `localStorage`; de ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
 
-> Experimentele analyse, geen beleggingsadvies. Gereconstrueerde koersen worden alleen voor visualisatie gebruikt en zijn uitgesloten van ML, backtests, DCA-simulaties en risico-advies.
+> Historische analyse en scenarioverkenning, geen beleggingsadvies. Gereconstrueerde koersen worden alleen voor visualisatie gebruikt; iedere analyse heeft een eigen minimum aan werkelijk waargenomen koersen.
 
 ## Starten
 
@@ -29,14 +29,14 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 - Cashledger voor koop/verkoop, storting/opname, dividend/rente, fees/belasting, splits en assettransfers. Interne trades veranderen de externe inleg niet.
 - Gemiddelde kostbasis, gerealiseerd resultaat, ledgerwaarschuwingen en brokerreconciliatie op aantallen en cash.
 - JSON-import en aanvullende DEGIRO/Bitvavo-CSV-import met brokerspecifieke exportuitleg, laatste-importstatus, verplichte preview vóór opslag, rijdiagnostiek, fees, cash-/assettransfers, transactiededupe en rollback bij opslagfouten.
-- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar. Chromium kan daarnaast één privé-JSON-bestand rechtstreeks bijwerken. Firefox, WebKit en andere browsers bewaren na activering een afzonderlijke automatische JSON-herstelkopie in IndexedDB, die op ieder moment downloadbaar is.
-- Expliciete koerskwaliteit per kalenderdag: waargenomen, kort doorgetrokken of gereconstrueerd. Doorgetrokken data blijft maximaal één kalenderdag betrouwbaar voor crypto en vier voor aandelen/ETF’s. Analyses vereisen daarnaast minimaal 90% brondekking én een actuele eindwaarde.
-- Eén Analyse-werkruimte met toetsenbordtoegankelijke subtabs voor assetweergave, strategie/backtest en portefeuille-inzichten. De asset- en strategiesubtab delen dezelfde gekozen asset.
+- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts, vaste DCA-plannen en doelallocaties; versies 2 en 3 blijven herstelbaar. Chromium kan daarnaast één privé-JSON-bestand rechtstreeks bijwerken. Firefox, WebKit en andere browsers bewaren na activering een afzonderlijke automatische JSON-herstelkopie in IndexedDB, die op ieder moment downloadbaar is.
+- Expliciete koerskwaliteit per kalenderdag: waargenomen, kort doorgetrokken of gereconstrueerd. Doorgetrokken data blijft maximaal één kalenderdag betrouwbaar voor crypto en vier voor aandelen/ETF’s. RSI, MACD, volatiliteit, correlatie en strategietests tellen elk hun eigen minimum aan waargenomen bronkoersen; onvoldoende data blokkeert alleen de betreffende functie.
+- Eén Analyse-werkruimte met toetsenbordtoegankelijke subtabs voor Asset, Portefeuille, Planning en Strategie. Een educatieve model-arena is optioneel en standaard verborgen. De asset- en strategiesubtab delen dezelfde gekozen asset.
 - Een flitsvrije weergavekeuze met systeem-, licht en donker thema. De voorkeur blijft lokaal, de browserkleur wordt mee aangepast en grafieken worden direct opnieuw gerenderd.
-- Assetweergave met RSI/MACD en experimentele neurale projectie; daarnaast een model-arena met vier expanding-window walk-forward-folds en backtests over 730 kalenderdagen met transactiekosten en aparte in-/out-of-sample auto-tune.
-- Cashflow-gecorrigeerde volatiliteit, Sharpe en drawdown. Correlatie en Markowitz gebruiken minimaal 60 gezamenlijke werkelijk waargenomen koersintervallen, tonen hun steekproef en leiden de annualisatiefactor af uit de feitelijke observatiefrequentie.
-- Eén totale-portefeuilledefinitie voor asset- en cashwegingen, concentratie, wegingalerts en stressverlies. De frontier optimaliseert alleen het belegde deel en vermeldt expliciet dat cash erbuiten blijft.
-- DCA-plannen als lokale boekhoudautomatisering. Er worden geen echte brokerorders geplaatst; een termijn wordt pas geboekt op de eerste waargenomen koersdag vanaf de vervaldatum.
+- Assetweergave met RSI, MACD, waarnemingstelling en statistische uitschieters. De optionele model-arena gebruikt vier expanding-window walk-forward-folds; strategietests hebben transactiekosten en aparte in-/out-of-sample auto-tune.
+- Cashflow-gecorrigeerde volatiliteit, Sharpe en drawdown. Correlatie gebruikt minimaal 60 gezamenlijke werkelijk waargenomen koersintervallen, toont de steekproef en leidt de annualisatiefactor af uit de feitelijke observatiefrequentie.
+- Eén totale-portefeuilledefinitie voor asset- en cashwegingen, concentratie, wegingalerts en stressverlies. Doelallocatie vergelijkt uitsluitend met zelf ingevoerde percentages en kiest geen “optimale” portefeuille of transacties.
+- DCA-plannen als lokale boekhoudautomatisering met een vast maandbedrag. Er worden geen brokerorders geplaatst; een termijn wordt pas geboekt op de eerste waargenomen koersdag vanaf de vervaldatum. Oude variabele modelplannen worden gepauzeerd totdat de gebruiker ze expliciet omzet.
 - In-app alerts; geen achtergrondserver en dus geen push wanneer de app gesloten is.
 - Standaard automatisch verversen zolang de app open is: crypto maximaal elk uur in één batch en aandelen/ETF’s maximaal dagelijks in batches van tien, waarbij huidige posities en watchlist altijd voorgaan.
 - Offline shell via een service worker die uitsluitend succesvolle same-origin-responses cachet.
@@ -48,10 +48,10 @@ De app gebruikt haar koersbronnen standaard automatisch. Via **Instellingen → 
 - CoinGecko voor crypto;
 - Yahoo Finance voor aandelen en ETF's;
 - Nasdaq als sleutelvrije serverfallback voor Amerikaanse aandelen;
-- Alpha Vantage als ingebouwde browservriendelijke koersroute voor aandelen en ETF's;
+- Alpha Vantage als optionele browservriendelijke koersroute met een persoonlijke, lokaal opgeslagen sleutel;
 - Frankfurter voor conversie naar EUR.
 
-Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Alpha Vantage wordt eerst geprobeerd en levert maximaal 100 recente handelsdagen; directe Yahoo-calls blijven een beste-effort fallback die door browser-CORS kan worden geblokkeerd. De statische client bevat hiervoor een ingebouwd, publiek uitleesbaar API-clienttoken. Voor langere, volledige historie blijft eigen import de betrouwbare route.
+Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Lokaal gebruikt de app voor aandelen en ETF’s bij voorkeur de loopback-koersbrug met Yahoo/Nasdaq; een persoonlijke Alpha Vantage-sleutel is optioneel en levert maximaal 100 recente handelsdagen. De publieke client bevat geen gedeelde providersleutel.
 
 Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 
@@ -64,7 +64,7 @@ De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Acce
 - Asset-id's, datums, getallen, reekslengtes, kleuren en externe antwoorden worden gevalideerd.
 - Een restore accepteert backup-schema 2, 3 en 4, migreert oude trades waarderingsneutraal naar ledgerschema v4 en activeert de ingebouwde koersverversing opnieuw.
 - Marktseries bewaren hun eigen begindatum en kwaliteitsstatus. Oude ongedateerde reeksen uit schema 2/3 worden fail-closed als gereconstrueerd gemigreerd, zodat een latere appstart ze niet stilzwijgend naar nieuwe kalenderdagen verschuift of in analyses laat teruglekken.
-- Iedere positie toont de datum van haar laatste waargenomen bronkoers. Een oudere waarde blijft zichtbaar voor reconstructie, maar actuele rendementen, signalen en wegingalerts worden geblokkeerd zodra de markt-afhankelijke actualiteitsgrens is verstreken.
+- Iedere positie toont de datum van haar laatste waargenomen bronkoers. Een oudere waarde blijft zichtbaar voor reconstructie, maar actuele rendementen en wegingalerts worden geblokkeerd zodra de markt-afhankelijke actualiteitsgrens is verstreken.
 - Handmatige, generieke, broker- en backupimports weigeren toekomstige boekingsdatums. Een reeds lokaal aanwezige toekomstige boeking wordt niet op vandaag geklemd, maar overgeslagen en als ledgerprobleem gemeld.
 - JSON-, CSV- en backupimports schrijven pas na een expliciete previewbevestiging. De preview toont herkende, genegeerde, afgewezen, afgeleide en dubbele rijen; een onbekende transactierichting wordt nooit stil als koop geïnterpreteerd.
 - Een generieke boeking buiten EUR vereist een expliciete factor naar EUR. DEGIRO koppelt een ISIN alleen via opgeslagen assetmetadata; zonder veilige EUR-waarde of expliciete EUR-factor wordt de rij afgewezen in plaats van de notatiekoers als euro te boeken.
@@ -80,9 +80,9 @@ De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Acce
 |---|---|
 | `js/data.js` | Datumgrid, assets, koerskwaliteit, schema-v4-gebeurtenissen, cashledger, kostbasis, reconciliatie en portefeuillewaarden |
 | `js/importer.js` | JSON/CSV-import, backup/restore, atomaire opslag en ingebouwde koersbronnen |
-| `js/ml.js` | Indicatoren, neuraal netwerk, walk-forward model-arena en Monte Carlo |
-| `js/quant.js` | TWR, XIRR/XNPV, correlatie, efficient frontier, benchmark en stressscenario's |
-| `js/backtest.js` | Signaalstrategieën, kosten, playback en auto-tune |
+| `js/ml.js` | Indicatoren, technische strategiescore, optionele walk-forward model-arena en scenariosimulatie |
+| `js/quant.js` | TWR, XIRR/XNPV, correlatie, doelallocatie-afwijking, benchmark en stressscenario's |
+| `js/backtest.js` | Transparante technische strategieën, kosten, playback en auto-tune |
 | `js/catalog.js` | Watchlistcatalogus en gevalideerde watch-only assets |
 | `js/dca.js` | DCA-plannen, historische simulatie en lokale termijnboeking |
 | `js/alerts.js` | Validatie en evaluatie van lokale alerts |
@@ -95,7 +95,7 @@ De scripts zijn klassieke browserscripts en delen bewust één globale runtime. 
 
 ## Testen en deployment
 
-`npm run check` voert 64 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload, v2→v3/v3→v4-migraties, datumvaste marktdata, koersactualiteit, zomer-/wintertijdgrenzen, toekomstige boekingen, preview zonder mutatie, DEGIRO-FX, Bitvavo-funding/crypto-fees, koersprioriteit, beursnotaties, providerlimieten en de lokale koersbrug, transferkwaliteit, XIRR, reconciliatie, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
+`npm run check` voert 68 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload inclusief doelallocatie, veilige DCA-migratie, datumvaste marktdata, koersactualiteit, toekomstige boekingen, preview zonder mutatie, brokerimports, providerlimieten en de lokale koersbrug, XIRR, feature-specifieke waarnemingsgrenzen, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
 
 Installeer voor een lokale browsermatrix één keer de browsers en draai daarna alle gebruikersflows:
 
