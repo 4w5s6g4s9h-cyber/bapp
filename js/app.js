@@ -2420,11 +2420,15 @@ $('#set-export').addEventListener('click', () => {
 });
 $('#set-backup-connect').addEventListener('click', async () => {
   const ok = await connectAutomaticBackup();
-  if (ok) toast('✅ Automatische JSON-back-up gekoppeld en bijgewerkt');
+  if (ok) toast('✅ Automatische JSON-back-up actief en bijgewerkt');
 });
 $('#set-backup-now').addEventListener('click', async () => {
   const ok = await writeAutomaticBackupNow();
   if (ok) toast('✅ JSON-back-up bijgewerkt');
+});
+$('#set-backup-download').addEventListener('click', async () => {
+  const ok = await downloadAutomaticBackupSnapshot();
+  if (ok) toast('⬇ JSON-herstelkopie gedownload');
 });
 $('#set-backup-disconnect').addEventListener('click', async () => {
   await disconnectAutomaticBackup();

@@ -3,17 +3,24 @@
 
    localStorage blijft de primaire, synchrone opslag. In browsers met de
    File System Access API kan de gebruiker daarnaast één JSON-bestand
-   koppelen. Afgeronde wijzigingen worden gebundeld en serieel geschreven.
+   koppelen. Andere browsers bewaren een afzonderlijke JSON-herstelkopie in
+   IndexedDB, die de gebruiker op ieder moment kan downloaden. Afgeronde
+   wijzigingen worden in beide routes gebundeld en serieel geschreven.
    ============================================================ */
 
 const AUTO_BACKUP_DB = 'vermogen_private_handles_v1';
 const AUTO_BACKUP_STORE = 'file-handles';
+const AUTO_BACKUP_SNAPSHOT_STORE = 'json-snapshots';
 const AUTO_BACKUP_KEY = 'portfolio-json';
+const AUTO_BACKUP_DB_VERSION = 2;
 const AUTO_BACKUP_DELAY_MS = 600;
 
 const autoBackupState = {
   initialized: false,
+  mode: 'none',
   handle: null,
+  snapshotEnabled: false,
+  snapshotAvailable: false,
   status: 'disconnected',
   dirty: false,
   reason: '',
@@ -23,23 +30,42 @@ const autoBackupState = {
   writing: Promise.resolve(),
 };
 
-function automaticBackupSupported() {
+function automaticFileBackupSupported() {
   return typeof window !== 'undefined'
     && typeof window.showSaveFilePicker === 'function'
     && typeof indexedDB !== 'undefined';
 }
 
+function automaticBackupSupported() {
+  return typeof indexedDB !== 'undefined';
+}
+
+function automaticBackupMode() {
+  if (!automaticBackupSupported()) return 'none';
+  return automaticFileBackupSupported() ? 'file' : 'snapshot';
+}
+
+function automaticBackupLinked() {
+  return automaticBackupMode() === 'file'
+    ? Boolean(autoBackupState.handle)
+    : autoBackupState.snapshotEnabled;
+}
+
 function openAutomaticBackupDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB is niet beschikbaar.')); return; }
-    const request = indexedDB.open(AUTO_BACKUP_DB, 1);
+    const request = indexedDB.open(AUTO_BACKUP_DB, AUTO_BACKUP_DB_VERSION);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(AUTO_BACKUP_STORE)) {
         request.result.createObjectStore(AUTO_BACKUP_STORE);
       }
+      if (!request.result.objectStoreNames.contains(AUTO_BACKUP_SNAPSHOT_STORE)) {
+        request.result.createObjectStore(AUTO_BACKUP_SNAPSHOT_STORE);
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('Backupdatabase kon niet worden geopend.'));
+    request.onblocked = () => reject(new Error('Backupdatabase wordt nog door een ander tabblad gebruikt. Sluit dat tabblad en probeer opnieuw.'));
   });
 }
 
@@ -77,6 +103,42 @@ async function deleteAutomaticBackupHandle() {
   } finally { db.close(); }
 }
 
+async function readAutomaticBackupSnapshot() {
+  const db = await openAutomaticBackupDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(AUTO_BACKUP_SNAPSHOT_STORE, 'readonly').objectStore(AUTO_BACKUP_SNAPSHOT_STORE).get(AUTO_BACKUP_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('JSON-herstelkopie kon niet worden gelezen.'));
+    });
+  } finally { db.close(); }
+}
+
+async function storeAutomaticBackupSnapshot(json, writtenAt) {
+  const db = await openAutomaticBackupDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const request = db.transaction(AUTO_BACKUP_SNAPSHOT_STORE, 'readwrite')
+        .objectStore(AUTO_BACKUP_SNAPSHOT_STORE)
+        .put({ json, writtenAt }, AUTO_BACKUP_KEY);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error || new Error('JSON-herstelkopie kon niet worden bewaard.'));
+    });
+  } finally { db.close(); }
+}
+
+async function deleteAutomaticBackupSnapshot() {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await openAutomaticBackupDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const request = db.transaction(AUTO_BACKUP_SNAPSHOT_STORE, 'readwrite').objectStore(AUTO_BACKUP_SNAPSHOT_STORE).delete(AUTO_BACKUP_KEY);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error || new Error('JSON-herstelkopie kon niet worden verwijderd.'));
+    });
+  } finally { db.close(); }
+}
+
 async function automaticBackupPermission(handle, request = false) {
   if (!handle) return 'denied';
   const options = { mode: 'readwrite' };
@@ -95,23 +157,51 @@ function renderAutomaticBackupStatus() {
   const statusEl = document.querySelector('#set-backup-status');
   const connect = document.querySelector('#set-backup-connect');
   const writeNow = document.querySelector('#set-backup-now');
+  const download = document.querySelector('#set-backup-download');
   const disconnect = document.querySelector('#set-backup-disconnect');
-  if (!statusEl || !connect || !writeNow || !disconnect) return;
+  if (!statusEl || !connect || !writeNow || !download || !disconnect) return;
 
-  if (!automaticBackupSupported()) {
+  const mode = automaticBackupMode();
+  autoBackupState.mode = mode;
+  if (mode === 'none') {
     statusEl.className = 'backup-status muted';
-    statusEl.textContent = 'Niet ondersteund in deze browser. Lokale opslag en handmatige JSON-export blijven actief.';
+    statusEl.textContent = 'Automatische back-up is niet beschikbaar omdat deze browser geen IndexedDB-opslag aanbiedt. Handmatige JSON-export blijft actief.';
     connect.disabled = true;
     writeNow.disabled = true;
+    download.hidden = true;
     disconnect.hidden = true;
     return;
   }
 
-  const linked = Boolean(autoBackupState.handle);
+  const linked = automaticBackupLinked();
   connect.disabled = autoBackupState.status === 'writing';
-  connect.textContent = linked ? '↻ Ander bestand koppelen' : '🔗 JSON-back-up koppelen';
+  connect.hidden = mode === 'snapshot' && linked;
+  connect.textContent = mode === 'file'
+    ? (linked ? '↻ Ander bestand koppelen' : '🔗 JSON-bestand koppelen')
+    : '✓ Automatische browserback-up activeren';
   writeNow.disabled = !linked || autoBackupState.status === 'writing';
+  writeNow.textContent = 'Nu bijwerken';
+  download.hidden = mode !== 'snapshot' || !autoBackupState.snapshotAvailable;
   disconnect.hidden = !linked;
+
+  if (mode === 'snapshot') {
+    let text = 'Deze browser kan geen gekozen bestand rechtstreeks blijven overschrijven. Activeer een afzonderlijke automatische JSON-herstelkopie in de browser; die kun je daarna downloaden.';
+    let tone = 'muted';
+    if (linked && autoBackupState.status === 'writing') { text = 'De automatische JSON-herstelkopie wordt bijgewerkt…'; tone = 'is-live'; }
+    else if (linked && autoBackupState.status === 'ok') {
+      const at = autoBackupState.lastWrittenAt ? new Date(autoBackupState.lastWrittenAt).toLocaleString('nl-NL') : 'nog niet';
+      text = `Automatische JSON-herstelkopie actief · laatst bijgewerkt ${at}. Download de kopie om haar ook buiten deze browser te bewaren.`;
+      tone = 'is-live';
+    } else if (autoBackupState.status === 'error') {
+      text = `Herstelkopie niet bijgewerkt: ${autoBackupState.error || 'onbekende schrijffout'}. Lokale opslag is wel intact.`;
+      tone = 'has-warning';
+    } else if (linked) {
+      text = 'Automatische JSON-herstelkopie actief · wacht op de eerstvolgende wijziging.';
+    }
+    statusEl.className = `backup-status ${tone}`;
+    statusEl.textContent = text;
+    return;
+  }
 
   let text = 'Geen bestand gekoppeld; wijzigingen staan wel veilig in lokale browseropslag.';
   let tone = 'muted';
@@ -134,7 +224,30 @@ function renderAutomaticBackupStatus() {
 }
 
 async function performAutomaticBackupWrite({ requestPermission = false } = {}) {
-  if (!autoBackupState.handle) return false;
+  const mode = automaticBackupMode();
+  if (mode === 'snapshot') {
+    if (!autoBackupState.snapshotEnabled) return false;
+    autoBackupState.status = 'writing';
+    autoBackupState.error = '';
+    renderAutomaticBackupStatus();
+    try {
+      const payload = createBackupPayload(loadTransactions());
+      const writtenAt = Date.now();
+      await storeAutomaticBackupSnapshot(JSON.stringify(payload), writtenAt);
+      autoBackupState.dirty = false;
+      autoBackupState.snapshotAvailable = true;
+      autoBackupState.lastWrittenAt = writtenAt;
+      autoBackupState.status = 'ok';
+      renderAutomaticBackupStatus();
+      return true;
+    } catch (error) {
+      autoBackupState.status = 'error';
+      autoBackupState.error = cleanDisplayText(error?.message || 'Schrijven is mislukt.', 180);
+      renderAutomaticBackupStatus();
+      return false;
+    }
+  }
+  if (mode !== 'file' || !autoBackupState.handle) return false;
   const permission = await automaticBackupPermission(autoBackupState.handle, requestPermission);
   if (permission !== 'granted') {
     autoBackupState.status = 'permission';
@@ -176,7 +289,7 @@ function queueAutomaticBackupWrite(options = {}) {
 function scheduleAutomaticBackup(reason = 'portfolio') {
   autoBackupState.dirty = true;
   autoBackupState.reason = reason;
-  if (!autoBackupState.initialized || !autoBackupState.handle) return;
+  if (!autoBackupState.initialized || !automaticBackupLinked()) return;
   clearTimeout(autoBackupState.timer);
   autoBackupState.timer = setTimeout(() => queueAutomaticBackupWrite(), AUTO_BACKUP_DELAY_MS);
 }
@@ -184,12 +297,20 @@ function scheduleAutomaticBackup(reason = 'portfolio') {
 async function flushAutomaticBackup() {
   clearTimeout(autoBackupState.timer);
   autoBackupState.timer = null;
-  if (!autoBackupState.initialized || !autoBackupState.handle || !autoBackupState.dirty) return false;
+  if (!autoBackupState.initialized || !automaticBackupLinked() || !autoBackupState.dirty) return false;
   return queueAutomaticBackupWrite();
 }
 
 async function connectAutomaticBackup() {
-  if (!automaticBackupSupported()) return false;
+  const mode = automaticBackupMode();
+  if (mode === 'none') return false;
+  if (mode === 'snapshot') {
+    autoBackupState.snapshotEnabled = true;
+    autoBackupState.dirty = true;
+    autoBackupState.status = 'connected';
+    renderAutomaticBackupStatus();
+    return queueAutomaticBackupWrite();
+  }
   try {
     const handle = await window.showSaveFilePicker({
       suggestedName: 'vermogen-automatische-backup.json',
@@ -211,15 +332,44 @@ async function connectAutomaticBackup() {
 }
 
 async function writeAutomaticBackupNow() {
-  if (!autoBackupState.handle) return connectAutomaticBackup();
+  if (!automaticBackupLinked()) return connectAutomaticBackup();
+  clearTimeout(autoBackupState.timer);
+  autoBackupState.timer = null;
   autoBackupState.dirty = true;
-  return queueAutomaticBackupWrite({ requestPermission: true });
+  return queueAutomaticBackupWrite({ requestPermission: automaticBackupMode() === 'file' });
+}
+
+async function downloadAutomaticBackupSnapshot() {
+  if (automaticBackupMode() !== 'snapshot') return false;
+  try {
+    if (autoBackupState.dirty && !await flushAutomaticBackup()) return false;
+    const snapshot = await readAutomaticBackupSnapshot();
+    if (!snapshot?.json) return false;
+    const blob = new Blob([snapshot.json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const el = document.createElement('a');
+    el.href = url;
+    el.download = `vermogen-automatische-backup-${new Date(snapshot.writtenAt || Date.now()).toISOString().slice(0, 10)}.json`;
+    el.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return true;
+  } catch (error) {
+    autoBackupState.status = 'error';
+    autoBackupState.error = cleanDisplayText(error?.message || 'Downloaden is mislukt.', 180);
+    renderAutomaticBackupStatus();
+    return false;
+  }
 }
 
 async function disconnectAutomaticBackup() {
   clearTimeout(autoBackupState.timer);
-  await deleteAutomaticBackupHandle();
+  autoBackupState.timer = null;
+  await autoBackupState.writing.catch(() => false);
+  if (automaticBackupMode() === 'file') await deleteAutomaticBackupHandle();
+  else await deleteAutomaticBackupSnapshot();
   autoBackupState.handle = null;
+  autoBackupState.snapshotEnabled = false;
+  autoBackupState.snapshotAvailable = false;
   autoBackupState.status = 'disconnected';
   autoBackupState.error = '';
   autoBackupState.dirty = false;
@@ -228,8 +378,21 @@ async function disconnectAutomaticBackup() {
 
 async function initializeAutomaticBackup() {
   autoBackupState.initialized = true;
-  if (!automaticBackupSupported()) { renderAutomaticBackupStatus(); return; }
+  autoBackupState.mode = automaticBackupMode();
+  if (autoBackupState.mode === 'none') { renderAutomaticBackupStatus(); return; }
   try {
+    if (autoBackupState.mode === 'snapshot') {
+      const snapshot = await readAutomaticBackupSnapshot();
+      if (snapshot?.json) {
+        autoBackupState.snapshotEnabled = true;
+        autoBackupState.snapshotAvailable = true;
+        autoBackupState.lastWrittenAt = Number(snapshot.writtenAt) || 0;
+        autoBackupState.status = 'ok';
+        if (autoBackupState.dirty) scheduleAutomaticBackup('startup');
+      }
+      renderAutomaticBackupStatus();
+      return;
+    }
     autoBackupState.handle = await readAutomaticBackupHandle();
     if (autoBackupState.handle) {
       const permission = await automaticBackupPermission(autoBackupState.handle);

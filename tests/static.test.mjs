@@ -27,6 +27,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="import-preview-modal"/);
   assert.match(html, /id="import-preview-confirm"/);
   assert.match(html, /id="set-backup-connect"/);
+  assert.match(html, /id="set-backup-download"/);
   assert.match(html, /js\/backup\.js/);
   assert.match(html, /id="theme-quick-toggle"/);
   assert.equal((html.match(/data-theme-choice=/g) || []).length, 3);
@@ -50,7 +51,10 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(app, /isFutureCalendarDate\(date\)/);
   assert.match(app, /importPortfolioJSON\(reader\.result, \{ confirmed: true \}\)/);
   assert.match(app, /importTransactionCSV\(reader\.result, state\.txs, \{ confirmed: true \}\)/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'js/backup.js'), 'utf8'), /showSaveFilePicker/);
+  const backup = fs.readFileSync(path.join(ROOT, 'js/backup.js'), 'utf8');
+  assert.match(backup, /showSaveFilePicker/);
+  assert.match(backup, /AUTO_BACKUP_SNAPSHOT_STORE/);
+  assert.match(backup, /downloadAutomaticBackupSnapshot/);
   assert.match(sw, /res\.ok && res\.type === 'basic'/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8'), /corsproxy|allorigins|codetabs/i);
 });

@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=26"></script>
-<link rel="stylesheet" href="css/style.css?v=26">
+<script src="js/theme.js?v=27"></script>
+<link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
 
@@ -545,11 +545,12 @@
         <div class="backup-link-panel">
           <div>
             <b>Automatische JSON-back-up</b>
-            <p class="explain">Koppel één privébestand. Na een afgeronde aankoop, verkoop, import, DCA-, watchlist-, alert- of reconciliatiewijziging werkt de app dit bestand automatisch bij. Lokale browseropslag blijft de primaire opslag.</p>
+            <p class="explain">Na iedere afgeronde aankoop, verkoop, import, DCA-, watchlist-, alert- of reconciliatiewijziging maakt de app automatisch een volledige JSON-back-up. Chromium kan één privébestand rechtstreeks bijwerken; Firefox en andere browsers bewaren een afzonderlijke herstelkopie in de browser die je kunt downloaden. Lokale browseropslag blijft de primaire opslag.</p>
           </div>
           <div class="settings-actions backup-actions">
             <button class="btn btn-ghost" id="set-backup-connect">🔗 JSON-back-up koppelen</button>
             <button class="btn btn-ghost" id="set-backup-now" disabled>Nu bijwerken</button>
+            <button class="btn btn-ghost" id="set-backup-download" hidden>⬇ Download herstelkopie</button>
             <button class="btn btn-ghost btn-danger" id="set-backup-disconnect" hidden>Ontkoppelen</button>
           </div>
           <p class="backup-status muted" id="set-backup-status" role="status" aria-live="polite">Backupstatus wordt geladen…</p>
@@ -693,16 +694,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=26"></script>
-<script src="js/ml.js?v=26"></script>
-<script src="js/charts.js?v=26"></script>
-<script src="js/quant.js?v=26"></script>
-<script src="js/backtest.js?v=26"></script>
-<script src="js/catalog.js?v=26"></script>
-<script src="js/dca.js?v=26"></script>
-<script src="js/importer.js?v=26"></script>
-<script src="js/alerts.js?v=26"></script>
-<script src="js/backup.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="js/data.js?v=27"></script>
+<script src="js/ml.js?v=27"></script>
+<script src="js/charts.js?v=27"></script>
+<script src="js/quant.js?v=27"></script>
+<script src="js/backtest.js?v=27"></script>
+<script src="js/catalog.js?v=27"></script>
+<script src="js/dca.js?v=27"></script>
+<script src="js/importer.js?v=27"></script>
+<script src="js/alerts.js?v=27"></script>
+<script src="js/backup.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
 </body>
 </html>

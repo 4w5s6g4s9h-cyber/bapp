@@ -29,7 +29,7 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 - Cashledger voor koop/verkoop, storting/opname, dividend/rente, fees/belasting, splits en assettransfers. Interne trades veranderen de externe inleg niet.
 - Gemiddelde kostbasis, gerealiseerd resultaat, ledgerwaarschuwingen en brokerreconciliatie op aantallen en cash.
 - JSON-import en aanvullende DEGIRO/Bitvavo-CSV-import met brokerspecifieke exportuitleg, laatste-importstatus, verplichte preview vóór opslag, rijdiagnostiek, fees, cash-/assettransfers, transactiededupe en rollback bij opslagfouten.
-- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar. Ondersteunde Chromium-browsers kunnen daarnaast één privé-JSON-bestand koppelen dat na afgeronde wijzigingen automatisch wordt bijgewerkt.
+- Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar. Chromium kan daarnaast één privé-JSON-bestand rechtstreeks bijwerken. Firefox, WebKit en andere browsers bewaren na activering een afzonderlijke automatische JSON-herstelkopie in IndexedDB, die op ieder moment downloadbaar is.
 - Expliciete koerskwaliteit per kalenderdag: waargenomen, kort doorgetrokken of gereconstrueerd. Doorgetrokken data blijft maximaal één kalenderdag betrouwbaar voor crypto en vier voor aandelen/ETF’s. Analyses vereisen daarnaast minimaal 90% brondekking én een actuele eindwaarde.
 - Eén Analyse-werkruimte met toetsenbordtoegankelijke subtabs voor assetweergave, strategie/backtest en portefeuille-inzichten. De asset- en strategiesubtab delen dezelfde gekozen asset.
 - Een flitsvrije weergavekeuze met systeem-, licht en donker thema. De voorkeur blijft lokaal, de browserkleur wordt mee aangepast en grafieken worden direct opnieuw gerenderd.
@@ -57,7 +57,7 @@ Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en word
 
 `localStorage` is niet versleuteld en wordt gedeeld door pagina's op dezelfde origin. Gebruik de app daarom op een vertrouwd apparaat en host haar bij voorkeur op een eigen origin. Backupbestanden bevatten financiële data en horen niet in Git of gedeelde opslag.
 
-De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Access API. De gebruiker kiest het bestand zelf en moet na het vervallen van browserrechten opnieuw schrijftoegang geven. De bestandsreferentie staat in IndexedDB; het financiële JSON-bestand blijft onversleuteld. Zonder browserondersteuning blijven lokale opslag en handmatige export volledig beschikbaar.
+De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Access API. De gebruiker kiest het bestand zelf en moet na het vervallen van browserrechten opnieuw schrijftoegang geven. Firefox en andere browsers zonder deze API bieden een expliciet te activeren alternatief: na iedere afgeronde wijziging wordt dezelfde canonieke JSON-payload afzonderlijk in IndexedDB opgeslagen en kan de laatste herstelkopie worden gedownload. Een browsersnapshot is geen extern bestand en verdwijnt wanneer alle websitedata wordt gewist; download daarom periodiek een kopie. Zowel het gekoppelde financiële bestand als de browsersnapshot is onversleuteld.
 
 ## Data-integriteit
 
@@ -86,7 +86,7 @@ De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Acce
 | `js/catalog.js` | Watchlistcatalogus en gevalideerde watch-only assets |
 | `js/dca.js` | DCA-plannen, historische simulatie en lokale termijnboeking |
 | `js/alerts.js` | Validatie en evaluatie van lokale alerts |
-| `js/backup.js` | Gekoppelde bestandsreferentie, toestemmingsstatus en gebundelde seriële JSON-back-up |
+| `js/backup.js` | Gekoppelde Chromium-bestandsreferentie, cross-browser IndexedDB-herstelkopie, toestemmingsstatus, download en gebundelde seriële JSON-back-up |
 | `js/charts.js` | SVG- en canvasweergaven |
 | `js/app.js` | UI-state, toegangscontroles voor analyses en interactie |
 | `sw.js` | Offline app-shellcache |
@@ -104,7 +104,7 @@ npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-De zes logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, broker-CSV-begeleiding, de Analyse-subnavigatie, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. Die laatste check draait één keer in Chromium; over de drie browserprojecten zijn daardoor 16 tests actief en twee bewust overgeslagen.
+De negen logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, beide automatische back-uproutes, de expliciete lokale Firefox-route, herstelkopiedownload en -persistentie, broker-CSV-begeleiding, de Analyse-subnavigatie, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. De browserspecifieke checks draaien alleen in hun doelbrowser; over de drie browserprojecten zijn daardoor 21 tests actief en zes bewust overgeslagen.
 
 GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 17 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
 
