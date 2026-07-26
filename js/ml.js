@@ -233,18 +233,20 @@ function macd(values, fast = 12, slow = 26, signalP = 9) {
   return { macdLine, signal, hist };
 }
 
-function annualizedVol(prices, days = CALENDAR_DAYS_PER_YEAR) {
+function annualizedVol(prices, days = CALENDAR_DAYS_PER_YEAR, periodsPerYear = CALENDAR_DAYS_PER_YEAR) {
   const slice = prices.slice(-days - 1);
+  if (slice.length < 2) return 0;
   const rets = [];
   for (let i = 1; i < slice.length; i++) rets.push(Math.log(slice[i] / slice[i - 1]));
   const mean = rets.reduce((s, r) => s + r, 0) / rets.length;
   const varr = rets.reduce((s, r) => s + (r - mean) ** 2, 0) / rets.length;
-  return Math.sqrt(varr * CALENDAR_DAYS_PER_YEAR);
+  return Math.sqrt(varr * periodsPerYear);
 }
 
-function annualizedReturn(prices, days = CALENDAR_DAYS_PER_YEAR) {
+function annualizedReturn(prices, days = CALENDAR_DAYS_PER_YEAR, periodsPerYear = CALENDAR_DAYS_PER_YEAR) {
   const slice = prices.slice(-days - 1);
-  return Math.pow(slice[slice.length - 1] / slice[0], CALENDAR_DAYS_PER_YEAR / (slice.length - 1)) - 1;
+  if (slice.length < 2) return 0;
+  return Math.pow(slice[slice.length - 1] / slice[0], periodsPerYear / (slice.length - 1)) - 1;
 }
 
 function maxDrawdown(values) {

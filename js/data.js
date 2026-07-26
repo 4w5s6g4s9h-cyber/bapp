@@ -376,6 +376,71 @@ function historyCoverageLabel(assetId, days = 365) {
   return `${covered}% bron-gedekt · ${observed}% waargenomen`;
 }
 
+const ANALYSIS_REQUIREMENTS = Object.freeze({
+  rsi: Object.freeze({ label: 'RSI', minObservations: 60, maxCalendarDays: 365, requireFresh: true }),
+  macd: Object.freeze({ label: 'MACD', minObservations: 100, maxCalendarDays: 500, requireFresh: true }),
+  volatility: Object.freeze({ label: 'Volatiliteit', minObservations: 200, maxCalendarDays: 500, requireFresh: true }),
+  strategy: Object.freeze({ label: 'Strategietest', minObservations: 250, maxCalendarDays: HISTORY_DAYS, requireFresh: false }),
+  model: Object.freeze({ label: 'Modelvergelijking', minObservations: 250, maxCalendarDays: HISTORY_DAYS, requireFresh: false }),
+  correlation: Object.freeze({ label: 'Correlatie', minObservations: 61, maxCalendarDays: 730, requireFresh: false }),
+});
+
+/** Alleen werkelijk waargenomen bronkoersen; carried weekenden tellen niet mee. */
+function observedPriceSample(assetId, maxCalendarDays = HISTORY_DAYS) {
+  const id = normalizeAssetId(assetId);
+  const prices = MARKET.prices[id];
+  const end = HISTORY_DAYS - 1;
+  const days = Number.isFinite(Number(maxCalendarDays))
+    ? Math.max(1, Math.min(HISTORY_DAYS, Math.floor(Number(maxCalendarDays))))
+    : HISTORY_DAYS;
+  const start = Math.max(0, end - days + 1);
+  const indices = [];
+  if (prices) {
+    for (let index = start; index <= end; index++) {
+      if (isObservedPrice(id, index) && Number.isFinite(prices[index]) && prices[index] > 0) indices.push(index);
+    }
+  }
+  return {
+    assetId: id,
+    indices,
+    prices: indices.map(index => prices[index]),
+    dates: indices.map(index => MARKET.dates[index]),
+    count: indices.length,
+    firstDate: indices.length ? localDateKey(MARKET.dates[indices[0]]) : null,
+    lastDate: indices.length ? localDateKey(MARKET.dates[indices.at(-1)]) : null,
+  };
+}
+
+function analysisCapability(assetId, requirement, overrides = {}) {
+  const base = typeof requirement === 'string' ? ANALYSIS_REQUIREMENTS[requirement] : requirement;
+  if (!base) throw new Error(`Onbekend analyseprofiel: ${requirement}`);
+  const config = { ...base, ...overrides };
+  const sample = observedPriceSample(assetId, config.maxCalendarDays);
+  const fresh = isFreshPrice(assetId, HISTORY_DAYS - 1);
+  const available = sample.count >= config.minObservations && (!config.requireFresh || fresh);
+  const reason = sample.count < config.minObservations
+    ? `${config.label} vereist ${config.minObservations} waargenomen koersen; beschikbaar: ${sample.count}.`
+    : !fresh && config.requireFresh
+      ? `${config.label} vereist daarnaast een recente eindkoers.`
+      : '';
+  return { ...config, assetId: normalizeAssetId(assetId), sample, fresh, available, reason };
+}
+
+/** Langste aaneengesloten betrouwbare kalenderstaart voor een portefeuille. */
+function reliablePortfolioTail(assetIds) {
+  const ids = [...new Set((Array.isArray(assetIds) ? assetIds : []).map(normalizeAssetId).filter(Boolean))];
+  if (!ids.length || ids.some(id => !MARKET.prices[id])) return { ids, start: HISTORY_DAYS, days: 0, fresh: false };
+  let start = HISTORY_DAYS - 1;
+  while (start >= 0 && ids.every(id => qualityIsReliable(priceQualityAt(id, start)))) start--;
+  start++;
+  return {
+    ids,
+    start,
+    days: Math.max(0, HISTORY_DAYS - start),
+    fresh: ids.every(id => isFreshPrice(id, HISTORY_DAYS - 1)),
+  };
+}
+
 // ---------- Transacties + cashledger (schema v4) ----------
 const TX_KEY = 'vermogen_transactions_v4';
 const LEGACY_TX_KEY = 'vermogen_transactions_v3';

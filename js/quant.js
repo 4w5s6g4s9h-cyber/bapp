@@ -92,6 +92,58 @@ function correlationMatrix(ids, days = 730) {
   return correlationAnalysis(ids, days).matrix;
 }
 
+/**
+ * Risicoprofiel van de huidige gewichten op gezamenlijke, werkelijk
+ * waargenomen koersintervallen. Dit is bewust geen reconstructie van oude
+ * portefeuillegewichten; de UI presenteert het als een huidige-weging-proxy.
+ */
+function portfolioRiskAnalysis(positions, cash = 0, days = 730, minSamples = MIN_JOINT_RETURN_SAMPLES) {
+  const clean = (Array.isArray(positions) ? positions : []).filter(position =>
+    position?.asset?.id && Number.isFinite(position.value) && position.value > 0);
+  const ids = clean.map(position => position.asset.id);
+  const sampling = jointObservedReturnSample(ids, days);
+  if (!clean.length || sampling.sampleCount < minSamples || sampling.periodsPerYear <= 0) {
+    return {
+      available: false,
+      sampling,
+      reason: clean.length
+        ? `Minimaal ${minSamples} gezamenlijke waargenomen rendementsintervallen nodig.`
+        : 'Geen geschikte posities voor risicoanalyse.',
+    };
+  }
+  const cashValue = Number.isFinite(Number(cash)) ? Math.max(0, Number(cash)) : 0;
+  const total = clean.reduce((sum, position) => sum + position.value, cashValue);
+  if (total <= 0) return { available: false, sampling, reason: 'De portefeuillewaarde moet positief zijn.' };
+  const weights = clean.map(position => position.value / total);
+  const returns = new Array(sampling.sampleCount).fill(0);
+  for (let row = 0; row < sampling.sampleCount; row++) {
+    for (let asset = 0; asset < clean.length; asset++) {
+      returns[row] += weights[asset] * Math.expm1(sampling.returns[asset][row]);
+    }
+  }
+  const mean = meanOf(returns);
+  const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
+  const std = Math.sqrt(Math.max(variance, 0));
+  const periods = sampling.periodsPerYear;
+  const vol = std * Math.sqrt(periods);
+  const annualReturn = mean * periods;
+  const sharpe = vol > 1e-12 ? (annualReturn - 0.02) / vol : 0;
+  let wealth = 1;
+  const curve = [wealth];
+  for (const value of returns) { wealth *= 1 + value; curve.push(wealth); }
+  return {
+    available: true,
+    sampling,
+    ids,
+    weights,
+    returns,
+    vol,
+    annualReturn,
+    sharpe,
+    mdd: maxDrawdown(curve),
+  };
+}
+
 // ---------- Efficient frontier ----------
 /**
  * Sampelt nSamples willekeurige portefeuilles (Dirichlet-gewichten) en

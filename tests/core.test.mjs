@@ -2,6 +2,35 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRuntime, MemoryStorage } from './helpers/runtime.mjs';
 
+test('analyseprofielen tellen echte waarnemingen in plaats van kalendervulling', () => {
+  const rt = createRuntime(['js/data.js']);
+  const result = rt.evaluate(`(() => {
+    const prices = new Array(HISTORY_DAYS).fill(100);
+    const quality = new Array(HISTORY_DAYS).fill(PRICE_QUALITY.RECONSTRUCTED);
+    let observed = 0;
+    for (let i = HISTORY_DAYS - 1; i >= 0 && observed < 100; i--) {
+      const weekday = MARKET.dates[i].getDay();
+      if (weekday !== 0 && weekday !== 6) { quality[i] = PRICE_QUALITY.OBSERVED; observed++; }
+      else quality[i] = PRICE_QUALITY.CARRIED;
+    }
+    registerAsset({ id: 'CAP', name: 'Cap', type: 'ETF' }, prices, quality.map(qualityIsReliable), quality);
+    return {
+      count: observedPriceSample('CAP').count,
+      rsi: analysisCapability('CAP', 'rsi').available,
+      macd: analysisCapability('CAP', 'macd').available,
+      volatility: analysisCapability('CAP', 'volatility').available,
+      strategy: analysisCapability('CAP', 'strategy').available,
+    };
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    count: 100,
+    rsi: true,
+    macd: true,
+    volatility: false,
+    strategy: false,
+  });
+});
+
 test('cashflows tellen niet als dagwinst of rendement', () => {
   const rt = createRuntime(['js/data.js']);
   const result = rt.evaluate(`(() => {
