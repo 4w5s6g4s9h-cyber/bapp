@@ -28,6 +28,14 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="import-preview-confirm"/);
   assert.match(html, /id="set-backup-connect"/);
   assert.match(html, /js\/backup\.js/);
+  assert.match(html, /id="theme-quick-toggle"/);
+  assert.equal((html.match(/data-theme-choice=/g) || []).length, 3);
+  assert.ok(html.indexOf('js/theme.js') < html.indexOf('css/style.css'), 'thema moet vóór de stylesheet worden toegepast om een kleurflits te voorkomen');
+  assert.ok(html.indexOf('theme-setting-card') > html.indexOf('id="view-settings"'), 'de volledige themakeuze hoort in Instellingen');
+  const theme = fs.readFileSync(path.join(ROOT, 'js/theme.js'), 'utf8');
+  assert.match(theme, /prefers-color-scheme: dark/);
+  assert.match(theme, /vermogen_theme_v1/);
+  assert.match(theme, /theme-color/);
   assert.ok(html.indexOf('id="watch-table"') < html.indexOf('id="portfolio-chart"'), 'watchlist hoort boven de lange dashboardgrafiek');
   assert.match(html, /data-broker-import="DEGIRO"/);
   assert.match(html, /data-broker-import="Bitvavo"/);

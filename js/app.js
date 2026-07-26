@@ -1954,6 +1954,7 @@ function paletteCommands() {
   }
   cmds.push({ icon: '⟳', label: 'Ga naar DCA-plannen', hint: 'navigatie', run: () => gotoView('dca') });
   cmds.push({ icon: '⚙', label: 'Ga naar Instellingen', hint: 'navigatie', run: () => gotoView('settings') });
+  cmds.push({ icon: '◐', label: 'Wissel licht/donker', hint: 'weergave', run: () => setThemePreference(getResolvedTheme() === 'dark' ? 'light' : 'dark') });
   cmds.push({ icon: '📡', label: 'Haal echte crypto-koershistorie op', hint: 'actie', run: () => { gotoView('settings'); setTimeout(() => $('#set-fetch-hist').click(), 200); } });
   cmds.push({ icon: '⬇', label: 'Exporteer backup', hint: 'actie', run: () => exportBackup(state.txs) });
   return cmds;
@@ -2287,7 +2288,50 @@ $('#empty-import').addEventListener('click', event => openImportPicker(event.cur
 }
 
 /* ---------- instellingen ---------- */
+function renderThemeControls() {
+  if (typeof getThemePreference !== 'function') return;
+  const preference = getThemePreference();
+  const resolved = getResolvedTheme();
+  $$('.theme-option').forEach(button => {
+    const active = button.dataset.themeChoice === preference;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-checked', String(active));
+  });
+  const label = resolved === 'dark' ? 'Donker' : 'Licht';
+  const quick = $('#theme-quick-toggle');
+  if (quick) {
+    $('#theme-quick-icon').textContent = resolved === 'dark' ? '☾' : '☀';
+    $('#theme-quick-label').textContent = preference === 'system' ? `Systeem · ${label}` : label;
+    quick.setAttribute('aria-label', `Huidig thema: ${label.toLowerCase()}. Wissel naar ${resolved === 'dark' ? 'licht' : 'donker'}.`);
+  }
+  const status = $('#theme-status');
+  if (status) status.textContent = preference === 'system'
+    ? `Systeemvoorkeur actief · momenteel ${label.toLowerCase()}.`
+    : `${label} thema vast ingesteld voor deze browser.`;
+}
+
+function rerenderActiveViewForTheme() {
+  const active = document.querySelector('.view.active')?.id;
+  if (active === 'view-dashboard') renderDashboard(false);
+  else if (active === 'view-asset') renderAssetView();
+  else if (active === 'view-mllab') renderMLLab();
+  else if (active === 'view-backtest') renderBacktestView();
+  else if (active === 'view-insights') renderInsights();
+}
+
+$('#theme-quick-toggle').addEventListener('click', () => {
+  setThemePreference(getResolvedTheme() === 'dark' ? 'light' : 'dark');
+});
+$$('.theme-option').forEach(button => button.addEventListener('click', () => {
+  setThemePreference(button.dataset.themeChoice);
+}));
+document.addEventListener('vermogen-theme-change', () => {
+  renderThemeControls();
+  rerenderActiveViewForTheme();
+});
+
 function renderSettings() {
+  renderThemeControls();
   const consent = networkConsentEnabled();
   $('#set-network-consent').checked = consent;
   const autoInput = $('#set-auto-refresh');
@@ -2521,6 +2565,7 @@ $('#al-add').addEventListener('click', () => {
    renderen nooit de event-listeners hierboven kan blokkeren.
    ============================================================ */
 try {
+  renderThemeControls();
   initializeAutomaticBackup();
   loadWatchAssets();      // watch-only assets (catalogus) registreren
   state.watchlist = loadWatchlist();

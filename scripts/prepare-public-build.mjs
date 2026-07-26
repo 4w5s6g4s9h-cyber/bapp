@@ -11,6 +11,7 @@ export const PUBLIC_FILES = Object.freeze([
   'icon.svg',
   'sw.js',
   'css/style.css',
+  'js/theme.js',
   'js/data.js',
   'js/ml.js',
   'js/charts.js',
