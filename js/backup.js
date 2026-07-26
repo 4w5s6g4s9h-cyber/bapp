@@ -301,6 +301,14 @@ async function flushAutomaticBackup() {
   return queueAutomaticBackupWrite();
 }
 
+/** Bewaart de laatst bekende externe herstelkopie wanneer lokale data wordt gewist. */
+function preserveAutomaticBackupOnClear() {
+  clearTimeout(autoBackupState.timer);
+  autoBackupState.timer = null;
+  autoBackupState.dirty = false;
+  autoBackupState.reason = 'clear-preserved';
+}
+
 async function connectAutomaticBackup() {
   const mode = automaticBackupMode();
   if (mode === 'none') return false;

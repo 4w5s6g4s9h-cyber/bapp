@@ -137,14 +137,21 @@ async function addWatchAsset(entry) {
       }
     } catch (e) { /* netwerk */ }
   } else {
-    // Met een ingestelde browserfallback eerst Alpha proberen; rechtstreekse
-    // Yahoo-calls worden door externe browser-origins doorgaans geblokkeerd.
     const candidates = entry.yahoo ? [entry.yahoo] : yahooCandidates(entry.id);
-    let got = await fetchAlphaVantageChart(entry.yahoo || entry.id);
-    if (!got) {
+    let got = null;
+    if (localPriceBridgeEnabled()) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
         if (got) { entry.yahoo = sym; break; }
+      }
+      if (!got) got = await fetchAlphaVantageChart(entry.yahoo || entry.id);
+    } else {
+      got = await fetchAlphaVantageChart(entry.yahoo || entry.id);
+      if (!got) {
+        for (const sym of candidates) {
+          got = await fetchYahooChart(sym);
+          if (got) { entry.yahoo = sym; break; }
+        }
       }
     }
     if (got) {
@@ -164,7 +171,7 @@ async function addWatchAsset(entry) {
   if (!points) {
     const fallback = alphaVantageApiKey()
       ? ''
-      : ' De ingebouwde koersbronnen leverden geen geldige reeks; probeer het later opnieuw.';
+      : ' Start lokaal de koersbrug voor volledige aandelenhistorie of voeg bij Instellingen een persoonlijke Alpha Vantage-sleutel toe.';
     return { ok: false, error: `Kon geen koersdata vinden voor ${entry.id}.${fallback}` };
   }
 

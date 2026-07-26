@@ -2074,9 +2074,29 @@ function stockRefreshFailureMessage(result) {
   const failed = Array.isArray(result?.failed) ? result.failed : [];
   if (!failed.length) return '';
   if (result?.rateLimited) {
-    return `Alpha Vantage-daglimiet bereikt; automatische herpoging binnen zes uur. Nog niet beschikbaar: ${failed.join(', ')}.`;
+    return `Persoonlijke Alpha Vantage-daglimiet bereikt; automatische herpoging binnen zes uur. Nog niet beschikbaar: ${failed.join(', ')}.`;
   }
-  return `Dagkoers niet beschikbaar voor ${failed.join(', ')}.`;
+  const remedy = localPriceBridgeEnabled()
+    ? ' Controleer of de lokale koersbrug actief is.'
+    : ' Gebruik lokaal de koersbrug voor volledige historie of stel een persoonlijke Alpha Vantage-sleutel in.';
+  return `Dagkoers niet beschikbaar voor ${failed.join(', ')}.${remedy}`;
+}
+
+let bridgeProbeSequence = 0;
+async function renderLocalBridgeStatus() {
+  const holder = $('#set-bridge-status');
+  if (!holder) return;
+  if (!localPriceBridgeEnabled()) {
+    holder.textContent = 'Lokale koersbrug: niet van toepassing op de publieke site. Open de app lokaal voor volledige aandelenhistorie.';
+    return;
+  }
+  const sequence = ++bridgeProbeSequence;
+  holder.textContent = 'Lokale koersbrug controleren…';
+  const status = await probeLocalPriceBridge();
+  if (sequence !== bridgeProbeSequence || !$('#set-bridge-status')) return;
+  holder.textContent = status.available
+    ? '✅ Lokale koersbrug actief · Yahoo/Nasdaq-historie beschikbaar.'
+    : '⚠️ Lokale koersbrug niet bereikbaar. Start “npm run prices:local” in de projectmap.';
 }
 
 function renderPriceRefreshStatus() {
@@ -2339,8 +2359,13 @@ function renderSettings() {
   autoInput.disabled = !consent;
   const alphaStatus = $('#set-alpha-status');
   if (alphaStatus) alphaStatus.innerHTML = consent
-    ? '✅ CoinGecko en Alpha Vantage zijn ingebouwd; lokaal zijn Yahoo en Nasdaq aanvullende koersroutes.'
+    ? (alphaVantageApiKey()
+      ? '✅ CoinGecko actief · persoonlijke Alpha Vantage-sleutel opgeslagen op dit apparaat.'
+      : 'CoinGecko actief · geen persoonlijke Alpha Vantage-sleutel ingesteld.')
     : '⏸ Koersbronnen zijn handmatig uitgezet.';
+  $('#set-alpha-key').value = '';
+  $('#set-alpha-clear').disabled = !alphaVantageApiKey();
+  renderLocalBridgeStatus();
   $('#set-fetch-hist').disabled = !consent;
   $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${consent ? 'aan' : 'uit'}`;
   renderPriceRefreshStatus();
@@ -2412,6 +2437,23 @@ $('#set-auto-refresh').addEventListener('change', e => {
   if (!e.target.checked) toast('⏸ Automatisch verversen uitgezet');
 });
 
+$('#set-alpha-save').addEventListener('click', () => {
+  const key = $('#set-alpha-key').value.trim();
+  if (!key) { toast('⚠️ Vul eerst een persoonlijke Alpha Vantage-sleutel in'); return; }
+  if (!setAlphaVantageApiKey(key)) { toast('⚠️ Ongeldige sleutel'); return; }
+  $('#set-alpha-key').value = '';
+  savePriceRefreshMeta({ stockAttemptAt: 0, lastError: '' });
+  renderSettings();
+  toast('🔑 Persoonlijke Alpha Vantage-sleutel lokaal opgeslagen');
+});
+
+$('#set-alpha-clear').addEventListener('click', () => {
+  setAlphaVantageApiKey('');
+  $('#set-alpha-key').value = '';
+  renderSettings();
+  toast('Persoonlijke Alpha Vantage-sleutel verwijderd');
+});
+
 $('#set-import').addEventListener('click', event => openImportPicker(event.currentTarget));
 $('#set-export').addEventListener('click', () => {
   if (!state.txs.length) { toast('⚠️ Nog geen data om te exporteren'); return; }
@@ -2434,9 +2476,10 @@ $('#set-backup-disconnect').addEventListener('click', async () => {
   await disconnectAutomaticBackup();
   toast('JSON-back-up ontkoppeld; lokale opslag blijft actief');
 });
-$('#set-clear').addEventListener('click', () => {
-  if (confirm('Alle lokale data wissen (transacties, historie, watchlist, alerts)? Dit kan niet ongedaan worden gemaakt — maak eventueel eerst een backup.')) {
-    clearAllData();
+$('#set-clear').addEventListener('click', async () => {
+  if (confirm('Alle lokale data wissen (transacties, historie, watchlist, alerts)? Eerst wordt automatisch een herstelkopie gedownload; een gekoppelde back-up blijft onaangeraakt.')) {
+    if (state.txs.length || ASSETS.length) exportBackup(state.txs);
+    await clearAllData();
   }
 });
 
@@ -2460,7 +2503,7 @@ $('#set-fetch-hist').addEventListener('click', async () => {
       if (id) prog.innerHTML = `<p class="explain">📡 Crypto ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (CoinGecko)</p>`;
     });
     const stockRes = await fetchStockHistory((done, total, id) => {
-      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (Alpha Vantage / Yahoo / Nasdaq)</p>`;
+      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (lokale Yahoo/Nasdaq-brug / persoonlijke Alpha Vantage)</p>`;
     }, stockIds);
     const updated = [...new Set([...(cryptoRes.updated || []), ...(stockRes.updated || [])])];
     const failed = stockRes.failed || [];

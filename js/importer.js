@@ -26,6 +26,14 @@ const AUTO_STOCK_BATCH_SIZE = 10;
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 const MAX_IMPORT_TRANSACTIONS = 25000;
 const MAX_IMPORT_ASSETS = 250;
+const DEVICE_PREFERENCE_KEYS = Object.freeze([
+  NETWORK_CONSENT_KEY,
+  AUTO_REFRESH_KEY,
+  PRICE_RUNTIME_DEFAULTS_KEY,
+  PRICE_ROUTING_VERSION_KEY,
+  'vermogen_alpha_vantage_key_v1',
+  'vermogen_theme_v1',
+]);
 
 function storageKeys() {
   const keys = [];
@@ -58,6 +66,12 @@ function commitStorage(updates, { clearNamespace = false } = {}) {
     for (const [key, value] of before) localStorage.setItem(key, value);
     throw error;
   }
+}
+
+function currentDevicePreferences() {
+  return Object.fromEntries(DEVICE_PREFERENCE_KEYS
+    .map(key => [key, localStorage.getItem(key)])
+    .filter(([, value]) => value !== null));
 }
 
 function networkConsentEnabled() {
@@ -832,9 +846,7 @@ function restoreBackup(root, { commit = true } = {}) {
     [LEGACY_LIVEHIST_KEY]: datedMarket ? null : JSON.stringify(state.liveHistory && typeof state.liveHistory === 'object' ? state.liveHistory : {}),
     vermogen_yahoo_v1: JSON.stringify(state.yahooMap && typeof state.yahooMap === 'object' ? state.yahooMap : {}),
     [RECONCILIATION_KEY]: reconciliation ? JSON.stringify(reconciliation) : null,
-    [NETWORK_CONSENT_KEY]: 'yes',
-    [AUTO_REFRESH_KEY]: 'yes',
-    [PRICE_RUNTIME_DEFAULTS_KEY]: 'enabled',
+    ...currentDevicePreferences(),
   };
   if (commit) commitStorage(updates, { clearNamespace: true });
   return { ok: true, txs: transactions, report };
@@ -875,7 +887,7 @@ function importPortfolioJSON(jsonText, { confirmed = false } = {}) {
           assumptions: root.schemaVersion === BACKUP_SCHEMA_VERSION
             ? []
             : ['Ongedateerde legacy-koerskwaliteit wordt fail-closed als gereconstrueerd gemigreerd.'],
-          warnings: ['Deze volledige restore vervangt alle lokale portefeuilledata en schakelt netwerkverversing uit.'],
+          warnings: ['Deze volledige restore vervangt alle portefeuilledata. Apparaatvoorkeuren zoals thema, netwerktoestemming en automatische verversing blijven ongewijzigd.'],
         });
       }
       return restored;
@@ -1055,13 +1067,12 @@ function loadCustomData() {
 
 /** Wist álle app-data (transacties, assets, watchlist, alerts, historie). */
 async function clearAllData() {
+  if (typeof preserveAutomaticBackupOnClear === 'function') preserveAutomaticBackupOnClear();
   for (const key of storageKeys()) if (key.startsWith('vermogen_')) localStorage.removeItem(key);
   ASSETS.splice(0, ASSETS.length);
   for (const collection of [MARKET.prices, MARKET.quality, MARKET.provenance, MARKET.meta]) {
     for (const id of Object.keys(collection)) delete collection[id];
   }
-  notifyPersistentChange('clear');
-  if (typeof flushAutomaticBackup === 'function') await flushAutomaticBackup();
   location.reload();
 }
 
@@ -1496,17 +1507,14 @@ function exportBackup(txs) {
    ============================================================ */
 const YAHOO_MAP_KEY = 'vermogen_yahoo_v1'; // gevonden symbolen cachen
 const ALPHA_VANTAGE_KEY = 'vermogen_alpha_vantage_key_v1';
-// Publieke clienttoken voor de statische Pages-app. Deze waarde verleent
-// uitsluitend toegang tot de koers-API en wordt nooit in de interface getoond.
-const BUILTIN_ALPHA_VANTAGE_KEY = 'GV1CNXGZXTTL8YRS';
 let alphaVantageRateLimited = false;
 
 function alphaVantageApiKey() {
-  const key = String(localStorage.getItem(ALPHA_VANTAGE_KEY) || BUILTIN_ALPHA_VANTAGE_KEY).trim();
+  const key = String(localStorage.getItem(ALPHA_VANTAGE_KEY) || '').trim();
   return /^[A-Za-z0-9]{8,64}$/.test(key) ? key : '';
 }
 
-/** Optionele lokale override; een lege waarde herstelt het ingebouwde clienttoken. */
+/** Optionele persoonlijke sleutel; een lege waarde verwijdert hem van dit apparaat. */
 function setAlphaVantageApiKey(value) {
   const key = String(value || '').trim();
   if (!key) {
@@ -1573,7 +1581,16 @@ const STOCK_SYMBOL_HINTS = Object.freeze({
 const LOCAL_PRICE_BRIDGE_ORIGIN = 'http://127.0.0.1:8643';
 
 function localPriceBridgeEnabled() {
-  return typeof location !== 'undefined' && String(location.protocol || '').toLowerCase() === 'file:';
+  if (typeof location === 'undefined') return false;
+  const protocol = String(location.protocol || '').toLowerCase();
+  const hostname = String(location.hostname || '').toLowerCase();
+  return protocol === 'file:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'));
+}
+
+async function probeLocalPriceBridge() {
+  if (!localPriceBridgeEnabled()) return { available: false, applicable: false };
+  const data = await fetchJSONDirect(`${LOCAL_PRICE_BRIDGE_ORIGIN}/health`, 2500);
+  return { available: data?.ok === true, applicable: true };
 }
 
 /** Bekende catalogus- of beursnotatie voor een geïmporteerde kale ticker. */
@@ -1724,11 +1741,20 @@ async function fetchStockHistory(onProgress, assetIds = null) {
     const preferred = configuredStockSymbol(a, symMap);
     const candidates = [...new Set(preferred ? [preferred, ...yahooCandidates(a.id)] : yahooCandidates(a.id))];
     let gotSym = preferred || a.id;
-    let got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
-    if (!got) {
+    let got = null;
+    if (localPriceBridgeEnabled()) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
         if (got) { gotSym = sym; break; }
+      }
+      if (!got && !alphaVantageRateLimited) got = await fetchAlphaVantageChart(gotSym);
+    } else {
+      got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
+      if (!got) {
+        for (const sym of candidates) {
+          got = await fetchYahooChart(sym);
+          if (got) { gotSym = sym; break; }
+        }
       }
     }
     if (!got) { failed.push(a.id); continue; }
