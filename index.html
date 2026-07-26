@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=25">
+<script src="js/theme.js?v=26"></script>
+<link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
 
@@ -42,6 +43,10 @@
     </nav>
 
     <div class="sidebar-footer">
+      <button class="theme-quick-toggle" id="theme-quick-toggle" type="button" title="Wissel tussen licht en donker; systeemmodus staat bij Instellingen">
+        <span class="theme-quick-icon" id="theme-quick-icon" aria-hidden="true">◐</span>
+        <span id="theme-quick-label">Thema</span>
+      </button>
       <button class="palette-hint" id="palette-open">⌘K <span>zoeken &amp; acties</span></button>
       <div class="ai-status">
         <div class="pulse-dot"></div>
@@ -517,6 +522,19 @@
         </div>
       </header>
 
+      <div class="card theme-setting-card">
+        <div>
+          <h2>◐ Weergave</h2>
+          <p class="explain">Volg automatisch het systeemthema of kies expliciet licht of donker. De voorkeur blijft alleen in deze browser bewaard.</p>
+        </div>
+        <div class="theme-options" role="radiogroup" aria-label="Kleurthema">
+          <button type="button" class="theme-option" data-theme-choice="system" role="radio" aria-checked="false">Systeem</button>
+          <button type="button" class="theme-option" data-theme-choice="light" role="radio" aria-checked="false">☀ Licht</button>
+          <button type="button" class="theme-option" data-theme-choice="dark" role="radio" aria-checked="false">☾ Donker</button>
+        </div>
+        <p class="theme-status muted" id="theme-status" role="status" aria-live="polite"></p>
+      </div>
+
       <div class="card">
         <div class="card-head"><h2>📁 Databeheer</h2></div>
         <div class="settings-actions">
@@ -675,16 +693,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=25"></script>
-<script src="js/ml.js?v=25"></script>
-<script src="js/charts.js?v=25"></script>
-<script src="js/quant.js?v=25"></script>
-<script src="js/backtest.js?v=25"></script>
-<script src="js/catalog.js?v=25"></script>
-<script src="js/dca.js?v=25"></script>
-<script src="js/importer.js?v=25"></script>
-<script src="js/alerts.js?v=25"></script>
-<script src="js/backup.js?v=25"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/data.js?v=26"></script>
+<script src="js/ml.js?v=26"></script>
+<script src="js/charts.js?v=26"></script>
+<script src="js/quant.js?v=26"></script>
+<script src="js/backtest.js?v=26"></script>
+<script src="js/catalog.js?v=26"></script>
+<script src="js/dca.js?v=26"></script>
+<script src="js/importer.js?v=26"></script>
+<script src="js/alerts.js?v=26"></script>
+<script src="js/backup.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>

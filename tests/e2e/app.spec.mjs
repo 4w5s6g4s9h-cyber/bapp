@@ -214,6 +214,30 @@ test('lege staat, fail-closed importpreview en toetsenbordmodals werken als éé
   monitor.assertClean();
 });
 
+test('themakeuze wisselt direct, blijft bewaard en ondersteunt systeemmodus', async ({ page }) => {
+  const monitor = runtimeMonitor(page);
+  await page.goto('/');
+  await page.locator('[data-view="settings"]').click();
+
+  await page.locator('[data-theme-choice="light"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('[data-theme-choice="light"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('vermogen_theme_v1'))).toBe('light');
+  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#f4f6fb');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.locator('#theme-quick-toggle').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('vermogen_theme_v1'))).toBe('dark');
+
+  await page.locator('[data-view="settings"]').click();
+  await page.locator('[data-theme-choice="system"]').click();
+  await expect(page.locator('[data-theme-choice="system"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('vermogen_theme_v1'))).toBe('system');
+  monitor.assertClean();
+});
+
 for (const schemaVersion of [2, 3, 4]) {
   test(`backup schema ${schemaVersion} doorloopt preview, restore en reload`, async ({ page }) => {
     const monitor = runtimeMonitor(page);
@@ -259,7 +283,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v25');
+  expect(cacheNames).toContain('vermogen-v26');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

@@ -32,6 +32,7 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 - Volledige versie-4-backup en restore van ledger, reconciliatie, assets, gedateerde koersen, kwaliteitsstatus, watchlist, alerts en DCA-plannen; versies 2 en 3 blijven herstelbaar. Ondersteunde Chromium-browsers kunnen daarnaast één privé-JSON-bestand koppelen dat na afgeronde wijzigingen automatisch wordt bijgewerkt.
 - Expliciete koerskwaliteit per kalenderdag: waargenomen, kort doorgetrokken of gereconstrueerd. Doorgetrokken data blijft maximaal één kalenderdag betrouwbaar voor crypto en vier voor aandelen/ETF’s. Analyses vereisen daarnaast minimaal 90% brondekking én een actuele eindwaarde.
 - Eén Analyse-werkruimte met toetsenbordtoegankelijke subtabs voor assetweergave, strategie/backtest en portefeuille-inzichten. De asset- en strategiesubtab delen dezelfde gekozen asset.
+- Een flitsvrije weergavekeuze met systeem-, licht en donker thema. De voorkeur blijft lokaal, de browserkleur wordt mee aangepast en grafieken worden direct opnieuw gerenderd.
 - Assetweergave met RSI/MACD en experimentele neurale projectie; daarnaast een model-arena met vier expanding-window walk-forward-folds en backtests over 730 kalenderdagen met transactiekosten en aparte in-/out-of-sample auto-tune.
 - Cashflow-gecorrigeerde volatiliteit, Sharpe en drawdown. Correlatie en Markowitz gebruiken minimaal 60 gezamenlijke werkelijk waargenomen koersintervallen, tonen hun steekproef en leiden de annualisatiefactor af uit de feitelijke observatiefrequentie.
 - Eén totale-portefeuilledefinitie voor asset- en cashwegingen, concentratie, wegingalerts en stressverlies. De frontier optimaliseert alleen het belegde deel en vermeldt expliciet dat cash erbuiten blijft.
@@ -103,9 +104,9 @@ npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-De vijf logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, broker-CSV-begeleiding, de Analyse-subnavigatie, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. Die laatste check draait één keer in Chromium; over de drie browserprojecten zijn daardoor 13 tests actief en twee bewust overgeslagen.
+De zes logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, broker-CSV-begeleiding, de Analyse-subnavigatie, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. Die laatste check draait één keer in Chromium; over de drie browserprojecten zijn daardoor 16 tests actief en twee bewust overgeslagen.
 
-GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 16 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
+GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 17 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
 
 De live app staat op [4w5s6g4s9h-cyber.github.io/bapp](https://4w5s6g4s9h-cyber.github.io/bapp/). GitHub Pages kan geen projectspecifieke securityheaders configureren; eigen hosting blijft nodig voor volledige headerhardening.
 

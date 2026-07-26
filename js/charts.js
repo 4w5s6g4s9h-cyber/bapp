@@ -13,6 +13,14 @@ function svgEl(tag, attrs = {}) {
 
 let gradCounter = 0;
 
+function chartCssColor(name, fallback) {
+  try {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  } catch (error) {
+    return fallback;
+  }
+}
+
 /**
  * Interactieve lijngrafiek.
  * opts: {
@@ -53,8 +61,8 @@ function renderLineChart(container, opts) {
   for (let t = 0; t <= ticks; t++) {
     const val = yMin + (t / ticks) * (yMax - yMin);
     const yy = y(val);
-    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: yy, y2: yy, stroke: 'rgba(255,255,255,0.055)', 'stroke-width': 1 }));
-    const label = svgEl('text', { x: pad.l - 9, y: yy + 4, 'text-anchor': 'end', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter, sans-serif' });
+    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: yy, y2: yy, stroke: 'var(--chart-grid)', 'stroke-width': 1 }));
+    const label = svgEl('text', { x: pad.l - 9, y: yy + 4, 'text-anchor': 'end', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter, sans-serif' });
     label.textContent = (opts.yFmt || (v => Math.round(v)))(val);
     svg.appendChild(label);
   }
@@ -65,7 +73,7 @@ function renderLineChart(container, opts) {
     for (let i = 0; i < n; i += step) {
       const d = opts.labels[i];
       if (!d) continue;
-      const label = svgEl('text', { x: x(i), y: H - 7, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter, sans-serif' });
+      const label = svgEl('text', { x: x(i), y: H - 7, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter, sans-serif' });
       label.textContent = d instanceof Date ? fmtDateShort.format(d) : d;
       svg.appendChild(label);
     }
@@ -120,15 +128,15 @@ function renderLineChart(container, opts) {
     for (const m of opts.markers) {
       const v = opts.series[0].values[m.index];
       if (v === null || v === undefined) continue;
-      svg.appendChild(svgEl('circle', { cx: x(m.index), cy: y(v), r: 4, fill: m.color, stroke: '#0a0c14', 'stroke-width': 1.5 }));
+      svg.appendChild(svgEl('circle', { cx: x(m.index), cy: y(v), r: 4, fill: m.color, stroke: 'var(--bg)', 'stroke-width': 1.5 }));
     }
   }
 
   // --- interactie: crosshair + tooltip ---
-  const crossLine = svgEl('line', { y1: pad.t, y2: H - pad.b, stroke: 'rgba(255,255,255,0.22)', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
+  const crossLine = svgEl('line', { y1: pad.t, y2: H - pad.b, stroke: 'var(--chart-crosshair)', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
   svg.appendChild(crossLine);
   const dots = opts.series.map(s => {
-    const c = svgEl('circle', { r: 4.2, fill: s.color, stroke: '#0a0c14', 'stroke-width': 2, visibility: 'hidden' });
+    const c = svgEl('circle', { r: 4.2, fill: s.color, stroke: 'var(--bg)', 'stroke-width': 2, visibility: 'hidden' });
     svg.appendChild(c);
     return c;
   });
@@ -192,8 +200,8 @@ function renderDonut(container, legendEl, segments, totalLabel) {
   const total = segments.reduce((s, x) => s + x.value, 0) || 1;
   let angle = -Math.PI / 2;
 
-  const centerBig = svgEl('text', { x: cx, y: cy - 2, 'text-anchor': 'middle', fill: '#eef1fa', 'font-size': 19, 'font-weight': 800, 'font-family': 'Inter, sans-serif' });
-  const centerSmall = svgEl('text', { x: cx, y: cy + 18, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 11, 'font-family': 'Inter, sans-serif' });
+  const centerBig = svgEl('text', { x: cx, y: cy - 2, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': 19, 'font-weight': 800, 'font-family': 'Inter, sans-serif' });
+  const centerSmall = svgEl('text', { x: cx, y: cy + 18, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 11, 'font-family': 'Inter, sans-serif' });
   const setCenter = (big, small) => { centerBig.textContent = big; centerSmall.textContent = small; };
   setCenter(totalLabel, 'totaal');
 
@@ -265,15 +273,15 @@ function renderScatter(container, points, xFmt, yFmt) {
 
   for (let t = 0; t <= 4; t++) {
     const vy = yMin + (t / 4) * (yMax - yMin);
-    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(vy), y2: y(vy), stroke: 'rgba(255,255,255,0.055)' }));
-    const l = svgEl('text', { x: pad.l - 8, y: y(vy) + 4, 'text-anchor': 'end', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter' });
+    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(vy), y2: y(vy), stroke: 'var(--chart-grid)' }));
+    const l = svgEl('text', { x: pad.l - 8, y: y(vy) + 4, 'text-anchor': 'end', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter' });
     l.textContent = yFmt(vy); svg.appendChild(l);
     const vx = xMin + (t / 4) * (xMax - xMin);
-    const lx = svgEl('text', { x: x(vx), y: H - 8, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter' });
+    const lx = svgEl('text', { x: x(vx), y: H - 8, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter' });
     lx.textContent = xFmt(vx); svg.appendChild(lx);
   }
   // nullijn
-  if (yMin < 0 && yMax > 0) svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(0), y2: y(0), stroke: 'rgba(255,255,255,0.18)', 'stroke-dasharray': '4 4' }));
+  if (yMin < 0 && yMax > 0) svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(0), y2: y(0), stroke: 'var(--chart-crosshair)', 'stroke-dasharray': '4 4' }));
 
   const tooltip = document.createElement('div');
   tooltip.className = 'chart-tooltip';
@@ -294,7 +302,7 @@ function renderScatter(container, points, xFmt, yFmt) {
     });
     c.addEventListener('mouseleave', () => { c.setAttribute('r', p.r); tooltip.style.opacity = 0; });
     svg.appendChild(c);
-    const lbl = svgEl('text', { x: cxp, y: cyp - p.r - 6, 'text-anchor': 'middle', fill: '#9aa3bd', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'Inter' });
+    const lbl = svgEl('text', { x: cxp, y: cyp - p.r - 6, 'text-anchor': 'middle', fill: 'var(--text-2)', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'Inter' });
     lbl.textContent = p.name;
     svg.appendChild(lbl);
   }
@@ -341,16 +349,16 @@ function renderNetworkViz(container, net) {
     for (let n = 0; n < shown[l]; n++) {
       svg.appendChild(svgEl('circle', {
         cx: layerX(l), cy: nodeY(l, n), r: 7,
-        fill: '#0e1120', stroke: l === 0 ? '#22d3ee' : l === sizes.length - 1 ? '#7c6bff' : '#5c6580',
+        fill: 'var(--bg-2)', stroke: l === 0 ? '#22d3ee' : l === sizes.length - 1 ? '#7c6bff' : 'var(--text-3)',
         'stroke-width': 2,
       }));
     }
     if (sizes[l] > shown[l]) {
-      const t = svgEl('text', { x: layerX(l), y: nodeY(l, shown[l] - 1) + 24, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 10, 'font-family': 'Inter' });
+      const t = svgEl('text', { x: layerX(l), y: nodeY(l, shown[l] - 1) + 24, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 10, 'font-family': 'Inter' });
       t.textContent = `+${sizes[l] - shown[l]}`;
       svg.appendChild(t);
     }
-    const cap = svgEl('text', { x: layerX(l), y: 16, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'Inter' });
+    const cap = svgEl('text', { x: layerX(l), y: 16, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 10.5, 'font-weight': 600, 'font-family': 'Inter' });
     cap.textContent = l === 0 ? `input (${sizes[l]})` : l === sizes.length - 1 ? 'output' : `hidden (${sizes[l]})`;
     svg.appendChild(cap);
   }
@@ -375,8 +383,8 @@ function renderMonteCarlo(canvas, mc, startValue) {
 
   // grid
   ctx.font = '10.5px Inter, sans-serif';
-  ctx.fillStyle = '#5c6580';
-  ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+  ctx.fillStyle = chartCssColor('--text-3', '#5c6580');
+  ctx.strokeStyle = chartCssColor('--chart-grid', 'rgba(255,255,255,0.055)');
   for (let t = 0; t <= 4; t++) {
     const v = yMin + (t / 4) * (yMax - yMin);
     ctx.beginPath(); ctx.moveTo(pad.l, y(v)); ctx.lineTo(W - pad.r, y(v)); ctx.stroke();
@@ -588,13 +596,13 @@ function renderCandles(container, { dates, candles, yFmt }) {
 
   for (let t = 0; t <= 4; t++) {
     const val = yMin + (t / 4) * (yMax - yMin);
-    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(val), y2: y(val), stroke: 'rgba(255,255,255,0.055)' }));
-    const lb = svgEl('text', { x: pad.l - 9, y: y(val) + 4, 'text-anchor': 'end', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter' });
+    svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: y(val), y2: y(val), stroke: 'var(--chart-grid)' }));
+    const lb = svgEl('text', { x: pad.l - 9, y: y(val) + 4, 'text-anchor': 'end', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter' });
     lb.textContent = yFmt(val); svg.appendChild(lb);
   }
   const stepLbl = Math.max(1, Math.floor(n / 6));
   for (let i = 0; i < n; i += stepLbl) {
-    const lb = svgEl('text', { x: x(i), y: H - 7, 'text-anchor': 'middle', fill: '#5c6580', 'font-size': 10.5, 'font-family': 'Inter' });
+    const lb = svgEl('text', { x: x(i), y: H - 7, 'text-anchor': 'middle', fill: 'var(--text-3)', 'font-size': 10.5, 'font-family': 'Inter' });
     lb.textContent = fmtDateShort.format(dates[i]); svg.appendChild(lb);
   }
 
@@ -636,9 +644,9 @@ function renderHeatmap(container, labels, matrix) {
     return d;
   };
   grid.appendChild(cell(''));
-  for (const l of labels) grid.appendChild(cell(l, 'color:#9aa3bd'));
+  for (const l of labels) grid.appendChild(cell(l, 'color:var(--text-2)'));
   for (let i = 0; i < n; i++) {
-    grid.appendChild(cell(labels[i], 'color:#9aa3bd'));
+    grid.appendChild(cell(labels[i], 'color:var(--text-2)'));
     for (let j = 0; j < n; j++) {
       const c = matrix[i][j];
       const col = c >= 0
@@ -674,8 +682,8 @@ function renderFrontier(canvas, { points, frontier, current, maxSharpe, onPick }
   const y = v => pad.t + (1 - (v - yMin) / (yMax - yMin)) * ih;
 
   ctx.font = '10.5px Inter, sans-serif';
-  ctx.strokeStyle = 'rgba(255,255,255,0.055)';
-  ctx.fillStyle = '#5c6580';
+  ctx.strokeStyle = chartCssColor('--chart-grid', 'rgba(255,255,255,0.055)');
+  ctx.fillStyle = chartCssColor('--text-3', '#5c6580');
   for (let t = 0; t <= 4; t++) {
     const vy = yMin + (t / 4) * (yMax - yMin);
     ctx.beginPath(); ctx.moveTo(pad.l, y(vy)); ctx.lineTo(W - pad.r, y(vy)); ctx.stroke();
@@ -706,7 +714,7 @@ function renderFrontier(canvas, { points, frontier, current, maxSharpe, onPick }
   // huidige portefeuille (ster)
   drawStar(ctx, x(current.sig), y(current.mu), 9, '#fbbf24');
 
-  ctx.fillStyle = '#9aa3bd'; ctx.textAlign = 'left'; ctx.font = '11px Inter';
+  ctx.fillStyle = chartCssColor('--text-2', '#9aa3bd'); ctx.textAlign = 'left'; ctx.font = '11px Inter';
   ctx.fillText('★ = jouw portefeuille   ◆ = max-Sharpe   x-as: risico (σ) · y-as: verwacht rendement (μ)', pad.l, 12);
 
   canvas.style.cursor = 'crosshair';
@@ -776,7 +784,7 @@ function drawBacktestChart(canvas, bt, upto) {
   const y = v => pad.t + (1 - (v - yMin) / (yMax - yMin)) * ih;
 
   ctx.font = '10.5px Inter, sans-serif';
-  ctx.strokeStyle = 'rgba(255,255,255,0.055)'; ctx.fillStyle = '#5c6580';
+  ctx.strokeStyle = chartCssColor('--chart-grid', 'rgba(255,255,255,0.055)'); ctx.fillStyle = chartCssColor('--text-3', '#5c6580');
   for (let t = 0; t <= 4; t++) {
     const vy = yMin + (t / 4) * (yMax - yMin);
     ctx.beginPath(); ctx.moveTo(pad.l, y(vy)); ctx.lineTo(W - pad.r, y(vy)); ctx.stroke();
@@ -810,7 +818,7 @@ function drawBacktestChart(canvas, bt, upto) {
   // legenda
   ctx.textAlign = 'left'; ctx.font = '11px Inter';
   let lx = pad.l + 4;
-  ctx.fillStyle = '#9aa3bd'; ctx.fillText('— kopen & vasthouden', lx, 14); lx += ctx.measureText('— kopen & vasthouden').width + 18;
+  ctx.fillStyle = chartCssColor('--text-2', '#9aa3bd'); ctx.fillText('— kopen & vasthouden', lx, 14); lx += ctx.measureText('— kopen & vasthouden').width + 18;
   for (const s of strategies) {
     ctx.fillStyle = s.color; ctx.fillText('— ' + s.name, lx, 14);
     lx += ctx.measureText('— ' + s.name).width + 18;

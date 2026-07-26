@@ -1,6 +1,6 @@
 # Kritische projectbeoordeling en verbeterplan
 
-Datum: 25 juli 2026
+Datum: 26 juli 2026
 Scope: app, hoofddoel, aannames, architectuur, code, cybersecurity, functies, tests en deployment.
 
 ## Samenvattend oordeel
@@ -26,6 +26,8 @@ Versie 23 corrigeert de dagelijkse doelkeuze: huidige posities en watchlist gaan
 Versie 24 voegt voor de lokale `file://`-app een loopback-koersbrug toe. Die luistert uitsluitend op `127.0.0.1`, accepteert alleen gevalideerde tickers en vraagt Yahoo server-side op, met de officiële Nasdaq-historieroute als sleutelvrije fallback voor Amerikaanse noteringen. Browser-CORS vormt daardoor geen blokkade meer en er is geen publieke tussenproxy nodig. De nieuwe routeringsmigratie forceert één onmiddellijke herpoging.
 
 Versie 25 verbetert de dagelijkse beheerworkflow. `localStorage` blijft de primaire opslag, maar een Chromium-browser kan na één expliciete bestandskeuze een privé-JSON-back-up koppelen. Afgeronde wijzigingen uit transacties, imports, DCA, watchlist, alerts, koershistorie en reconciliatie worden gebundeld en serieel naar dezelfde canonieke schema-4-payload geschreven; ontbrekende toestemming of een bestandsfout blokkeert de lokale boeking nooit. De watchlist staat direct onder de dashboard-KPI’s en Transacties bevat brokerspecifieke CSV-uitleg en laatste-importstatus. Asset Analyse, Backtest en Inzichten delen één hoofdmenu-item met drie toetsenbordtoegankelijke subtabs. Reconciliatie is zonder momentopname neutraal en ingeklapt, ledgerproblemen tonen hersteladvies en het persistente importverslag kan worden verborgen.
+
+Versie 26 voegt een lokale, vroeg toegepaste weergavevoorkeur toe. Systeem-, licht en donker thema worden vóór de stylesheet gekozen om een kleurflits te voorkomen. De browserkleur, CSS-oppervlakken, contrastkleuren en SVG-/canvasgrafieken volgen dezelfde keuze; een systeemwijziging wordt live verwerkt zolang `Systeem` actief is.
 
 ## Hoofddoel en expliciete aannames
 
@@ -121,6 +123,7 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 | P2 | Watchlist en terugkerende brokerimport waren verstopt in lange pagina’s | Watchlist direct onder dashboard-KPI’s; DEGIRO/Bitvavo-kaarten met juiste CSV-keuze, overlap/dedupe-uitleg en laatste-importstatus | Afgerond in versie 25 |
 | P2 | Asset Analyse, Backtest en Inzichten namen drie hoofdmenu-items in en deelden hun context niet | Eén Analyse-hoofditem met Asset-, Strategie- en Portefeuille-subtabs; gedeelde assetcontext en toetsenbordnavigatie | Afgerond in versie 25 |
 | P2 | Transacties mengde echte ledgerproblemen, een nog niet ingestelde reconciliatie en een blijvend importverslag | Ledgerproblemen inklapbaar met hersteladvies en boekingsfocus; reconciliatie standaard neutraal; importverslag inklapbaar en verbergbaar | Afgerond in versie 25 |
+| P3 | De app ondersteunde uitsluitend een donker thema | Flitsvrije systeem-/licht-/donkerkeuze, lokale persistentie, aangepaste browserkleur en thema-afhankelijke SVG-/canvasweergave | Afgerond in versie 26 |
 
 ## Cybersecurity en privacy
 
@@ -157,7 +160,7 @@ Niet opgelost of bewust beperkt:
 
 De Node-regressiesuite telt na versie 25 64 tests en controleert onder meer de canonieke automatische-backuppayload, persistente wijzigingssignalen, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies starten dezelfde marktdata op een latere systeemdatum, controleren dat de bronobservatie op haar oorspronkelijke kalenderdag blijft staan, bewaken het 1/4-daagse actualiteitsvenster en toetsen kalenderdagverschillen over zomer- en wintertijd. Toekomstige transacties worden zowel bij import als in de ledger fail-closed getest. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren en dekken onbekende richting, NL/EN-DEGIRO met veilige FX, Bitvavo-funding over losse exports, crypto-fees, transferkwaliteit, stakingrewards en dedupe. Kwantitatieve tests bewaken gezamenlijke waargenomen intervallen, minimale samplegrootte, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, positieprioriteit, Europese symboolroutering, providerlimieten, de lokale koersbrug, DCA zonder look-ahead, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
 
-Playwright voegt vijf logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 13 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data na reload correct functioneren.
+Playwright voegt zes logische gebruikersscenario's toe. Over Chromium, Firefox en WebKit worden 16 tests uitgevoerd; de service-workerupgrade draait bewust alleen in Chromium en veroorzaakt de twee verwachte skips. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de themawissel na reload behouden blijft en dat de Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data correct functioneren.
 
 GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicatievalidatie, en `browser-e2e` voor de drie browsers. Branch protection vereist beide checks op de actuele `main`, vereist opgeloste gesprekken en lineaire geschiedenis en verbiedt force-push en verwijderen. De Pages-workflow herhaalt `npm run check`, bouwt daarna een schoon artifact via een expliciete bestandsallowlist en uploadt uitsluitend `dist/`. De live deployment blijft statisch. Productie-securityheaders zijn nog steeds een hostingverantwoordelijkheid; GitHub Pages biedt daar geen projectspecifieke controle over.
 
