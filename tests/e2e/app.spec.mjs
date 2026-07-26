@@ -4,22 +4,25 @@ const BASE_ORIGIN = 'http://127.0.0.1:4175';
 const FILE_APP_URL = new URL('../../index.html', import.meta.url).href;
 const HISTORY_DAYS = 1095;
 const ALLOWED_PRICE_ORIGINS = new Set([
+  'http://127.0.0.1:8643',
   'https://api.coingecko.com',
   'https://www.alphavantage.co',
   'https://query1.finance.yahoo.com',
   'https://api.frankfurter.dev',
 ]);
-const EXPECTED_YAHOO_CORS_NOISE = /query1\.finance\.yahoo\.com.*access control|Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin/;
+// WebKit meldt een onderschepte loopback-providercall soms alsnog generiek als
+// netwerkconsolefout. De requestmonitor blijft de origin afzonderlijk bewaken.
+const EXPECTED_PROVIDER_NOISE = /query1\.finance\.yahoo\.com.*access control|Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Could not connect to the server\./;
 
 function runtimeMonitor(page) {
   const errors = [];
   const externalRequests = [];
   page.on('pageerror', error => {
-    if (!EXPECTED_YAHOO_CORS_NOISE.test(error.message)) errors.push(error.message);
+    if (!EXPECTED_PROVIDER_NOISE.test(error.message)) errors.push(error.message);
   });
   page.on('console', message => {
     const value = message.text();
-    if (message.type() === 'error' && !EXPECTED_YAHOO_CORS_NOISE.test(value)) errors.push(value);
+    if (message.type() === 'error' && !EXPECTED_PROVIDER_NOISE.test(value)) errors.push(value);
   });
   page.on('request', request => {
     const url = new URL(request.url());
@@ -43,6 +46,15 @@ test.beforeEach(async ({ context }) => {
     [localDateKey(today)]: { '4. close': '100.00' },
     [localDateKey(yesterday)]: { '4. close': '99.00' },
   };
+  await context.route('http://127.0.0.1:8643/**', route => {
+    const pathname = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify(pathname === '/health' ? { ok: true } : { chart: { result: [] } }),
+    });
+  });
   await context.route('https://www.alphavantage.co/**', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -191,11 +203,23 @@ test('lege staat, fail-closed importpreview en toetsenbordmodals werken als éé
 
   await page.locator('[data-view="analysis"]').click();
   await expect(page.locator('#view-asset')).toHaveClass(/active/);
+  await expect(page.locator('#view-asset [data-analysis-target="mllab"]')).toBeHidden();
+  await page.locator('#view-asset [data-analysis-target="planning"]').click();
+  await expect(page.locator('#view-planning')).toHaveClass(/active/);
+  await expect(page.locator('#mc-meta')).toContainText('Basis');
+  await page.locator('#view-planning [data-analysis-target="asset"]').click();
   await page.locator('#view-asset [data-analysis-target="backtest"]').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-backtest')).toHaveClass(/active/);
   await page.locator('#view-backtest [data-analysis-target="asset"]').click();
   await expect(page.locator('#view-asset')).toHaveClass(/active/);
+  await page.locator('[data-view="settings"]').click();
+  await page.locator('#set-experiments').check();
+  await page.locator('[data-view="analysis"]').click();
+  await expect(page.locator('#view-asset [data-analysis-target="mllab"]')).toBeVisible();
+  await page.locator('#view-asset [data-analysis-target="mllab"]').click();
+  await expect(page.locator('#view-mllab')).toHaveClass(/active/);
+  await expect(page.locator('#arena-results')).toContainText('historische validatie');
   await page.locator('[data-view="dashboard"]').click();
 
   await page.locator('#btn-new-tx').click();
@@ -360,7 +384,7 @@ for (const schemaVersion of [2, 3, 4]) {
       await expect(page.locator('#recon-status')).toContainText('sluiten volledig aan');
       await page.locator('[data-view="analysis"]').click();
       await page.locator('#view-asset [data-analysis-target="insights"]').click();
-      await expect(page.locator('#ef-sampling')).toContainText('730 gezamenlijke waargenomen intervallen');
+      await expect(page.locator('#target-summary')).toContainText('100,0%');
       await expect(page.locator('#corr-sampling')).toContainText('730 gezamenlijke waargenomen intervallen');
       await page.locator('#stress-buttons button').first().click();
       await expect(page.locator('#stress-result')).toContainText('cash');
@@ -379,7 +403,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v29');
+  expect(cacheNames).toContain('vermogen-v30');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

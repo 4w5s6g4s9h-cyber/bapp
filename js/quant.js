@@ -410,3 +410,33 @@ function twrPerYear(series, fromIndex = 0) {
   if (year !== null) out.push({ year, pct: twrBetween(series, startIdx, HISTORY_DAYS - 1) * 100, partial: out.length === 0 && startIdx > fromIndex });
   return out.filter(r => r.pct !== null);
 }
+
+// ---------- Door gebruiker gekozen doelallocatie ----------
+/**
+ * Vergelijkt de actuele waarden met expliciet door de gebruiker opgegeven
+ * percentages. Deze functie optimaliseert niets en genereert geen orders.
+ */
+function allocationDrift(positions, cash, targets = {}) {
+  const safePositions = (Array.isArray(positions) ? positions : [])
+    .filter(position => position?.asset?.id && Number.isFinite(position.value) && position.value >= 0);
+  const safeCash = Number.isFinite(Number(cash)) ? Math.max(0, Number(cash)) : 0;
+  const total = safePositions.reduce((sum, position) => sum + position.value, 0) + safeCash;
+  const buckets = [
+    ...safePositions.map(position => ({ id: position.asset.id, name: position.asset.name, value: position.value })),
+    { id: 'CASH', name: 'Cash', value: safeCash },
+  ];
+  const rows = buckets.map(bucket => {
+    const rawTarget = Number(targets?.[bucket.id]);
+    const targetPct = Number.isFinite(rawTarget) ? Math.max(0, Math.min(100, rawTarget)) : 0;
+    const currentPct = total > 0 ? bucket.value / total * 100 : 0;
+    return {
+      ...bucket,
+      currentPct,
+      targetPct,
+      driftPct: currentPct - targetPct,
+      valueDifference: total > 0 ? bucket.value - total * targetPct / 100 : 0,
+    };
+  });
+  const targetTotal = rows.reduce((sum, row) => sum + row.targetPct, 0);
+  return { total, targetTotal, valid: Math.abs(targetTotal - 100) <= 0.05, rows };
+}

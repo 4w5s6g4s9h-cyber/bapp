@@ -1,5 +1,5 @@
 /* ============================================================
-   backtest.js — toetst AI-strategieën op historische data
+   backtest.js — toetst transparante technische strategieën op historie
 
    Drie strategieën naast kopen-en-vasthouden, zonder look-ahead
    (signaal van gisteren bepaalt positie van vandaag), met 0,15%

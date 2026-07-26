@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=29"></script>
-<link rel="stylesheet" href="css/style.css?v=29">
+<script src="js/theme.js?v=30"></script>
+<link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
 
@@ -28,9 +28,6 @@
       <button class="nav-item" data-view="analysis">
         <span class="nav-icon">◉</span> Analyse
       </button>
-      <button class="nav-item" data-view="mllab">
-        <span class="nav-icon">⚛</span> ML&nbsp;Lab
-      </button>
       <button class="nav-item" data-view="dca">
         <span class="nav-icon">⟳</span> DCA-plannen
       </button>
@@ -48,13 +45,6 @@
         <span id="theme-quick-label">Thema</span>
       </button>
       <button class="palette-hint" id="palette-open">⌘K <span>zoeken &amp; acties</span></button>
-      <div class="ai-status">
-        <div class="pulse-dot"></div>
-        <div>
-          <div class="ai-status-title">AI-model</div>
-          <div class="ai-status-sub" id="ai-status-text">stand-by</div>
-        </div>
-      </div>
       <div class="demo-note" id="mode-note">Portfoliodata lokaal · netwerk aan</div>
     </div>
   </aside>
@@ -118,7 +108,7 @@
         <div class="table-wrap">
           <table class="holdings-table" id="watch-table">
             <thead>
-              <tr><th>Asset</th><th>Koers</th><th>24u</th><th>30 dagen</th><th>90 dagen</th><th>AI-signaal</th><th></th></tr>
+              <tr><th>Asset</th><th>Koers</th><th>24u</th><th>30 dagen</th><th>90 dagen</th><th></th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -156,14 +146,14 @@
       <div class="card">
         <div class="card-head">
           <h2>Posities</h2>
-          <span class="hint">klik op een rij voor AI-analyse →</span>
+          <span class="hint">klik op een rij voor koersanalyse →</span>
         </div>
         <div class="table-wrap">
           <table class="holdings-table" id="holdings-table">
             <thead>
               <tr id="holdings-head">
                 <th class="sortable" data-sort="name">Asset</th><th class="sortable" data-sort="price">Koers</th><th class="sortable" data-sort="day">24u</th><th class="sortable" data-sort="qty">Aantal</th>
-                <th class="sortable" data-sort="value">Waarde</th><th class="sortable" data-sort="gainPct">Rendement</th><th>7 dagen</th><th class="sortable" data-sort="signal">AI-signaal</th>
+                <th class="sortable" data-sort="value">Waarde</th><th class="sortable" data-sort="gainPct">Rendement</th><th>7 dagen</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -184,27 +174,28 @@
       </header>
       <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
         <button class="active" data-analysis-target="asset" role="tab" aria-selected="true">◉ Asset</button>
-        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
         <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+        <button data-analysis-target="planning" role="tab" aria-selected="false">◎ Planning</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
 
       <div class="kpi-grid four">
         <div class="kpi-card"><div class="kpi-label">Koers</div><div class="kpi-value sm" id="a-price"></div><div class="kpi-delta" id="a-day"></div><div class="kpi-freshness" id="a-price-asof"></div></div>
         <div class="kpi-card"><div class="kpi-label">Volatiliteit (1j)</div><div class="kpi-value sm" id="a-vol"></div><div class="kpi-delta muted">geannualiseerd</div></div>
         <div class="kpi-card"><div class="kpi-label">RSI (14)</div><div class="kpi-value sm" id="a-rsi"></div><div class="kpi-delta" id="a-rsi-label"></div></div>
-        <div class="kpi-card signal-card"><div class="kpi-label">AI-signaal</div><div class="kpi-value sm" id="a-signal"></div><div class="kpi-delta" id="a-signal-conf"></div></div>
+        <div class="kpi-card"><div class="kpi-label">Waargenomen historie</div><div class="kpi-value sm" id="a-observations"></div><div class="kpi-delta muted" id="a-observations-range"></div></div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h2>Koers &amp; AI-voorspelling <span class="tag tag-ai">neuraal netwerk</span></h2>
+          <h2>Koersverloop</h2>
           <div class="head-controls">
             <div class="segmented" id="chart-mode">
               <button data-mode="line" class="active">Lijn</button>
               <button data-mode="candles">Candles</button>
               <button data-mode="compare">Vergelijk</button>
             </div>
-            <button class="btn btn-ghost btn-xs" id="btn-retrain">↻ Hertrain</button>
           </div>
         </div>
         <div class="compare-chips" id="compare-chips" style="display:none"></div>
@@ -224,50 +215,55 @@
       </div>
     </section>
 
-    <!-- ===== ML LAB ===== -->
+    <!-- ===== EXPERIMENTEN (standaard verborgen) ===== -->
     <section class="view" id="view-mllab">
       <header class="view-header">
         <div>
-          <h1>ML Lab <span class="tag tag-ai">live in je browser</span></h1>
-          <p class="subtitle">Een echt neuraal netwerk met backpropagation — geen API, alles draait lokaal.</p>
+          <h1>Experimenten <span class="tag tag-ai">optioneel</span></h1>
+          <p class="subtitle">Modelvergelijking voor educatie; niet gebruikt voor signalen, DCA of portefeuillebesluiten.</p>
         </div>
       </header>
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <h2>Neuraal netwerk — training</h2>
-            <button class="btn btn-primary" id="btn-train">▶ Start training</button>
-          </div>
-          <div class="nn-meta">
-            <div><span class="nn-meta-label">Architectuur</span><span class="mono">20 → 24 → 12 → 1</span></div>
-            <div><span class="nn-meta-label">Epoch</span><span class="mono" id="nn-epoch">0 / 150</span></div>
-            <div><span class="nn-meta-label">Loss (MSE)</span><span class="mono" id="nn-loss">—</span></div>
-            <div><span class="nn-meta-label">Dataset</span><span class="mono" id="nn-samples">—</span></div>
-          </div>
-          <div class="chart-holder short" id="loss-chart"></div>
-          <p class="explain">Het netwerk leert het rendement van morgen te voorspellen op basis van de laatste 20 dagrendementen van <b id="nn-asset-name">—</b>. Je ziet de verliesfunctie live dalen tijdens het trainen.</p>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><h2>Netwerk-visualisatie</h2></div>
-          <div id="nn-viz" class="nn-viz-holder"></div>
-          <p class="explain">Lijndikte = gewichtsterkte, kleur = teken (groen positief, rood negatief). De gewichten updaten live tijdens het trainen.</p>
-        </div>
-      </div>
-
+      <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
+        <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
+        <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+        <button data-analysis-target="planning" role="tab" aria-selected="false">◎ Planning</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button class="experiment-tab active" data-analysis-target="mllab" role="tab" aria-selected="true">⚗ Experimenten</button>
+      </nav>
       <div class="card">
         <div class="card-head">
           <h2>Model-arena <span class="tag tag-ai">walk-forward validatie</span></h2>
           <button class="btn btn-primary" id="btn-arena">⚔ Vergelijk modellen</button>
         </div>
-        <p class="explain" style="margin-top:0">Drie voorspellers strijden in vier chronologische walk-forward-rondes op <b id="arena-asset-name">—</b>. Elke ronde traint alleen op het verleden en test op het direct volgende, onaangeraakte venster; normalisatie komt uitsluitend uit trainingsdata.</p>
+        <p class="explain" style="margin-top:0">Drie voorspellers worden vergeleken in vier chronologische walk-forward-rondes op <b id="arena-asset-name">—</b>. Elke ronde traint alleen op het verleden en test op het direct volgende, onaangeraakte venster; normalisatie komt uitsluitend uit trainingsdata.</p>
         <div id="arena-results" class="arena-results"></div>
       </div>
+    </section>
 
+    <!-- ===== PLANNING ===== -->
+    <section class="view" id="view-planning">
+      <header class="view-header">
+        <div>
+          <h1>Planning</h1>
+          <p class="subtitle">Verken scenario’s met expliciete aannames — geen koersvoorspelling.</p>
+        </div>
+      </header>
+      <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
+        <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
+        <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+        <button class="active" data-analysis-target="planning" role="tab" aria-selected="true">◎ Planning</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
+      </nav>
       <div class="card">
         <div class="card-head">
-          <h2>Monte Carlo — vermogensprojectie</h2>
+          <h2>Vermogensscenario’s</h2>
           <span class="hint" id="mc-meta"></span>
+        </div>
+        <div class="segmented planning-scenarios" id="mc-scenario" aria-label="Scenario-aannames">
+          <button data-scenario="cautious">Voorzichtig</button>
+          <button data-scenario="base" class="active">Basis</button>
+          <button data-scenario="growth">Groei</button>
         </div>
         <div class="mc-controls">
           <div class="control">
@@ -285,6 +281,7 @@
         </div>
         <div class="chart-holder tall"><canvas id="mc-canvas"></canvas></div>
         <div class="mc-results" id="mc-results"></div>
+        <p class="explain">De drie scenario’s gebruiken vaste, transparante aannames voor rendement en volatiliteit. De bandbreedtes zijn simulaties, geen voorspellingen of beleggingsadvies.</p>
       </div>
     </section>
 
@@ -292,8 +289,8 @@
     <section class="view" id="view-backtest">
       <header class="view-header">
         <div>
-          <h1>Backtest <span class="tag tag-ai">AI-signaal vs. de markt</span></h1>
-          <p class="subtitle">Had het AI-signaal je geld opgeleverd? Getest over 2 jaar historie, zonder look-ahead, met 0,15% transactiekosten.</p>
+          <h1>Strategietest</h1>
+          <p class="subtitle">Toets transparante technische regels op waargenomen historie, zonder look-ahead en met 0,15% transactiekosten.</p>
         </div>
         <div class="head-controls">
           <select id="bt-asset" class="select"></select>
@@ -303,15 +300,17 @@
       </header>
       <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
         <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
-        <button class="active" data-analysis-target="backtest" role="tab" aria-selected="true">▶ Strategie</button>
         <button data-analysis-target="insights" role="tab" aria-selected="false">◔ Portefeuille</button>
+        <button data-analysis-target="planning" role="tab" aria-selected="false">◎ Planning</button>
+        <button class="active" data-analysis-target="backtest" role="tab" aria-selected="true">▶ Strategie</button>
+        <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
 
       <div class="card">
         <div class="card-head">
           <h2>Equity-curve (start = 100)</h2>
           <div class="control" style="min-width:230px">
-            <label>Signaaldrempel: <b id="bt-threshold-label">0,05</b></label>
+            <label>Strategiedrempel: <b id="bt-threshold-label">0,05</b></label>
             <input type="range" id="bt-threshold" min="-0.2" max="0.35" step="0.01" value="0.05">
           </div>
         </div>
@@ -343,14 +342,16 @@
     <section class="view" id="view-insights">
       <header class="view-header">
         <div>
-          <h1>Inzichten</h1>
+          <h1>Portefeuille-analyse</h1>
           <p class="subtitle">Risico- en prestatie-analyse van je portefeuille</p>
         </div>
       </header>
       <nav class="analysis-workspace-nav" aria-label="Analyseonderdelen" role="tablist">
         <button data-analysis-target="asset" role="tab" aria-selected="false">◉ Asset</button>
-        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
         <button class="active" data-analysis-target="insights" role="tab" aria-selected="true">◔ Portefeuille</button>
+        <button data-analysis-target="planning" role="tab" aria-selected="false">◎ Planning</button>
+        <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
+        <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
 
       <div class="kpi-grid four">
@@ -362,13 +363,15 @@
 
       <div class="card">
         <div class="card-head">
-          <h2>Efficient frontier <span class="tag tag-ai">Markowitz</span></h2>
-          <button class="btn btn-ghost btn-xs" id="btn-max-sharpe">◆ Toon max-Sharpe advies</button>
+          <h2>Doelallocatie en afwijking</h2>
+          <div class="head-controls">
+            <button class="btn btn-ghost btn-xs" id="targets-current">Neem huidige verdeling</button>
+            <button class="btn btn-primary btn-xs" id="targets-save">Doelen bewaren</button>
+          </div>
         </div>
-        <div class="chart-holder tall"><canvas id="ef-canvas"></canvas></div>
-        <p class="explain">Elke stip is een mogelijke verdeling van het huidige belegde deel (3.500 gesimuleerde portefeuilles; cash blijft buiten de optimizer). De cyaan lijn is de efficient frontier: het maximale verwachte rendement per risiconiveau. <b>Klik op een punt</b> voor een concreet herbalanceringsadvies.</p>
-        <p class="explain" id="ef-sampling"></p>
-        <div id="ef-advice"></div>
+        <p class="explain">Vul zelf je gewenste percentages in. De app toont alleen de afwijking ten opzichte van jouw doelen; zij kiest geen optimale portefeuille en maakt geen orders.</p>
+        <div id="target-allocation"></div>
+        <p class="explain" id="target-summary"></p>
       </div>
 
       <div class="grid-2">
@@ -387,7 +390,7 @@
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h2>Rendement per jaar <span class="tag tag-ai">tijdgewogen</span></h2></div>
+          <div class="card-head"><h2>Rendement per jaar <span class="tag">tijdgewogen</span></h2></div>
           <div id="twr-bars" class="bars-holder"></div>
           <p class="explain">TWR corrigeert voor je stortingen en opnames: dit is het rendement van je beleggingskeuzes zelf, vergelijkbaar met een fonds-rendement.</p>
         </div>
@@ -403,8 +406,8 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>AI-observaties <span class="tag tag-ai">automatisch gegenereerd</span></h2></div>
-        <div id="ai-insights" class="ai-insights"></div>
+        <div class="card-head"><h2>Portefeuillecontroles <span class="tag">regelgebaseerd</span></h2></div>
+        <div id="portfolio-checks" class="ai-insights"></div>
       </div>
     </section>
 
@@ -484,7 +487,7 @@
     <section class="view" id="view-dca">
       <header class="view-header">
         <div>
-          <h1>DCA-plannen <span class="tag tag-ai">automatisch periodiek inleggen</span></h1>
+          <h1>DCA-plannen <span class="tag tag-dca">automatisch periodiek inleggen</span></h1>
           <p class="subtitle">Vervallen termijnen worden bij het openen van de app automatisch als transacties geboekt.</p>
         </div>
       </header>
@@ -496,14 +499,8 @@
           <div class="form-row"><label>Asset</label><select id="dca-asset" class="select full"></select></div>
           <div class="form-row"><label>Bedrag per maand (€)</label><input type="number" id="dca-amount" class="input" min="10" step="10" value="100"></div>
           <div class="form-row"><label>Dag van de maand (1–28)</label><input type="number" id="dca-day" class="input" min="1" max="28" value="1"></div>
-          <div class="form-row"><label>Modus</label>
-            <div class="segmented full" id="dca-mode">
-              <button data-mode="fixed" class="active">Vast bedrag</button>
-              <button data-mode="ai">AI-gestuurd</button>
-            </div>
-          </div>
         </div>
-        <p class="explain" id="dca-mode-explain">Vast bedrag: elke maand exact hetzelfde bedrag — klassieke DCA.</p>
+        <p class="explain">Iedere termijn boekt exact het ingestelde bedrag. De app past de inleg nooit automatisch aan op een model of technisch signaal.</p>
         <div id="dca-preview"></div>
         <div class="modal-actions" style="justify-content:flex-start;margin-top:14px">
           <button class="btn btn-primary" id="dca-create">+ Plan aanmaken</button>
@@ -533,6 +530,13 @@
           <button type="button" class="theme-option" data-theme-choice="dark" role="radio" aria-checked="false">☾ Donker</button>
         </div>
         <p class="theme-status muted" id="theme-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <label class="consent-row" for="set-experiments">
+          <input type="checkbox" id="set-experiments">
+          <span><b>Experimentele modelvergelijking tonen</b><br><span class="explain">Voegt binnen Analyse een educatief tabblad toe. Resultaten blijven volledig los van portefeuillecontroles, DCA en transacties en zijn geen koersvoorspelling.</span></span>
+        </label>
       </div>
 
       <div class="card">
@@ -700,16 +704,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=29"></script>
-<script src="js/ml.js?v=29"></script>
-<script src="js/charts.js?v=29"></script>
-<script src="js/quant.js?v=29"></script>
-<script src="js/backtest.js?v=29"></script>
-<script src="js/catalog.js?v=29"></script>
-<script src="js/dca.js?v=29"></script>
-<script src="js/importer.js?v=29"></script>
-<script src="js/alerts.js?v=29"></script>
-<script src="js/backup.js?v=29"></script>
-<script src="js/app.js?v=29"></script>
+<script src="js/data.js?v=30"></script>
+<script src="js/ml.js?v=30"></script>
+<script src="js/charts.js?v=30"></script>
+<script src="js/quant.js?v=30"></script>
+<script src="js/backtest.js?v=30"></script>
+<script src="js/catalog.js?v=30"></script>
+<script src="js/dca.js?v=30"></script>
+<script src="js/importer.js?v=30"></script>
+<script src="js/alerts.js?v=30"></script>
+<script src="js/backup.js?v=30"></script>
+<script src="js/app.js?v=30"></script>
 </body>
 </html>

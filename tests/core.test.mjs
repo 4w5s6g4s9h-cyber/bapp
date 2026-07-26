@@ -230,17 +230,32 @@ test('model-arena gebruikt meerdere deterministische walk-forward-folds', () => 
   assert.ok(arena.results.every(row => Number.isFinite(row.hit) && Number.isFinite(row.mae)));
 });
 
-test('DCA-signaal kijkt niet voorbij het historische inlegmoment', () => {
-  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/dca.js']);
-  const values = rt.evaluate(`(() => {
-    const base = new Array(HISTORY_DAYS).fill(100);
-    for (let i = 0; i <= 25; i++) base[i] = 100 + i;
-    registerAsset({ id: 'DCA', name: 'DCA', type: 'ETF' }, base, new Array(HISTORY_DAYS).fill(true));
-    const before = dcaAiMultiplier('DCA', 25);
-    for (let i = 26; i < HISTORY_DAYS; i++) MARKET.prices.DCA[i] = i % 2 ? 1 : 10000;
-    return [before, dcaAiMultiplier('DCA', 25)];
+test('legacy variabele DCA wordt gepauzeerd tot expliciete omzetting', () => {
+  const rt = createRuntime(['js/data.js', 'js/dca.js'], { now: '2026-07-14T12:00:00+02:00' });
+  const result = rt.evaluate(`(() => {
+    registerAsset({ id: 'DCA', name: 'DCA', type: 'ETF' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(true));
+    saveDcaPlans([{
+      id: 'legacy', name: 'Legacy', asset: 'DCA', amount: 100, day: 1,
+      mode: 'ai', active: true, createdAt: '2026-05-01T12:00:00.000Z', lastRun: null,
+    }]);
+    const migrated = loadDcaPlans();
+    const initiallyBlocked = migrated[0].migrationRequired === true && migrated[0].active === false;
+    const bookedWhileBlocked = executeDuePlans([]).length;
+    migrated[0].migrationRequired = false;
+    migrated[0].active = migrated[0].resumeAfterMigration !== false;
+    delete migrated[0].resumeAfterMigration;
+    saveDcaPlans(migrated);
+    const active = loadDcaPlans()[0];
+    return {
+      initiallyBlocked,
+      bookedWhileBlocked,
+      mode: active.mode,
+      active: active.active,
+    };
   })()`);
-  assert.equal(values[0], values[1]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    initiallyBlocked: true, bookedWhileBlocked: 0, mode: 'fixed', active: true,
+  });
 });
 
 test('DCA op een weekend wacht op de eerste werkelijk waargenomen handelsdag', () => {

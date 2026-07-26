@@ -38,6 +38,7 @@ test('canonieke backup bevat transacties en meldt afgeronde opslagwijzigingen', 
     registerAsset({ id: 'SAVE', name: 'Save ETF', type: 'ETF' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(true));
     saveTransactions([{ id: 'save-1', date: '2026-07-01T12:00:00.000Z', type: 'buy', asset: 'SAVE', qty: 2, price: 100, external: true }]);
     saveReconciliation({ assets: { SAVE: 2 }, cash: 0 });
+    localStorage.setItem(TARGET_ALLOCATIONS_KEY, JSON.stringify({ SAVE: 80, CASH: 20 }));
     const payload = createBackupPayload(loadTransactions());
     return { reasons, payload };
   })()`);
@@ -46,6 +47,7 @@ test('canonieke backup bevat transacties en meldt afgeronde opslagwijzigingen', 
   assert.equal(result.payload.state.transactions.length, 1);
   assert.equal(result.payload.state.assets[0].id, 'SAVE');
   assert.equal(result.payload.state.reconciliation.assets.SAVE, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.payload.state.targetAllocations)), { SAVE: 80, CASH: 20 });
 });
 
 test('geïmporteerde labels worden onschadelijk gemaakt', () => {
@@ -888,6 +890,7 @@ test('schema-v4-backup herstelt marktdata op de oorspronkelijke datum', () => {
       transactions: [{ id: 'v4-buy', date: '2026-07-16', type: 'buy', asset: 'V4', qty: 1, price: 100, external: true }],
       assets: [{ id: 'V4', name: 'Versie vier', type: 'ETF', histSource: 'import' }],
       market: { V4: market }, watchlist: [], alerts: [], dcaPlans: [], watchAssets: [], liveHistory: {}, yahooMap: {},
+      targetAllocations: { V4: 75, CASH: 25 },
     },
   };
   const restore = createRuntime(FILES, { storage, now: '2026-07-23T12:00:00+02:00' });
@@ -898,6 +901,7 @@ test('schema-v4-backup herstelt marktdata op de oorspronkelijke datum', () => {
     return { original: priceQualityAt('V4', original), current: priceQualityAt('V4', HISTORY_DAYS - 1), price: lastPrice('V4') };
   })()`);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { original: 'observed', current: 'reconstructed', price: 100 });
+  assert.deepEqual(JSON.parse(storage.getItem('vermogen_targets_v1')), { V4: 75, CASH: 25 });
 });
 
 test('een onbewezen schema-v4-datumanker kan observed-flags niet betrouwbaar maken', () => {

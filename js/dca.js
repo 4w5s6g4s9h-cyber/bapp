@@ -1,9 +1,9 @@
 /* ============================================================
    dca.js — DCA-plannen (dollar-cost averaging)
-   Meerdere plannen; vast bedrag of AI-gestuurd (het maandbedrag
-   schaalt mee met het ensemble-signaal: extra inleg bij oversold,
-   minder bij euforie). Vervallen termijnen worden bij het openen
-   van de app automatisch als transacties uitgevoerd.
+   Meerdere plannen met een vast maandbedrag. Legacy-plannen met een
+   variabel modelbedrag worden fail-closed gepauzeerd totdat de gebruiker
+   ze expliciet omzet. Vervallen termijnen worden bij het openen van de app
+   automatisch als transacties uitgevoerd.
    ============================================================ */
 
 const DCA_KEY = 'vermogen_dca_v1';
@@ -19,11 +19,16 @@ function loadDcaPlans() {
       if (!asset || !Number.isFinite(amount) || amount < 10 || amount > 1e7
           || !Number.isInteger(day) || day < 1 || day > 28 || !Number.isFinite(created.getTime())) return null;
       const lastRun = plan.lastRun && Number.isFinite(new Date(plan.lastRun).getTime()) ? new Date(plan.lastRun).toISOString() : null;
+      const migrationRequired = plan.mode === 'ai' || plan.migrationRequired === true;
+      const resumeAfterMigration = plan.resumeAfterMigration === true
+        || (plan.resumeAfterMigration === undefined && plan.active !== false);
       return {
         id: cleanDisplayText(plan.id || `plan-${index}`, 100),
         name: cleanDisplayText(plan.name || `${asset} DCA`, 80),
-        asset, amount, day, mode: plan.mode === 'ai' ? 'ai' : 'fixed',
-        active: plan.active !== false, createdAt: created.toISOString(), lastRun,
+        asset, amount, day, mode: 'fixed',
+        active: migrationRequired ? false : plan.active !== false,
+        createdAt: created.toISOString(), lastRun,
+        ...(migrationRequired ? { migrationRequired: true, resumeAfterMigration } : {}),
         ...(plan.blockedAt ? { blockedAt: String(plan.blockedAt) } : {}),
       };
     }).filter(Boolean);
@@ -34,25 +39,6 @@ function saveDcaPlans(plans) {
   if (!Array.isArray(plans)) throw new Error('DCA-plannen moeten een lijst zijn.');
   localStorage.setItem(DCA_KEY, JSON.stringify(plans));
   notifyPersistentChange('dca');
-}
-
-/**
- * AI-multiplier voor een inlegmoment (contrair: méér inleggen als het
- * signaal/RSI op "goedkoop" staat, minder bij euforie). Bereik 0,5–1,75.
- */
-function dcaAiMultiplier(assetId, idx) {
-  const prices = MARKET.prices[assetId];
-  if (!prices) return 1;
-  // Nooit koersen ná het inlegmoment gebruiken. Bij weinig historie vallen
-  // langlopende indicatoren vanzelf terug naar een neutrale score.
-  const upto = prices.slice(0, Math.max(1, idx + 1));
-  const sig = computeSignal(upto);
-  let mult = 1;
-  if (sig.label === 'Koop') mult = 1.25;
-  else if (sig.label === 'Verkoop') mult = 0.75;
-  if (sig.rsi < 30) mult += 0.5;        // oversold: dip bijkopen
-  else if (sig.rsi > 70) mult -= 0.25;  // overbought: inleg temperen
-  return Math.min(1.75, Math.max(0.5, Math.round(mult * 100) / 100));
 }
 
 /** Eerstvolgende uitvoerdatum van een plan (na `after`). */
@@ -86,8 +72,7 @@ function executeDuePlans(txs) {
       }
       const price = idx >= 0 && MARKET.prices[plan.asset] ? MARKET.prices[plan.asset][idx] : null;
       if (price && price > 0) {
-        const mult = plan.mode === 'ai' ? dcaAiMultiplier(plan.asset, idx) : 1;
-        const amount = plan.amount * mult;
+        const amount = plan.amount;
         const executionDate = MARKET.dates[idx];
         created.push({
           id: `dca-${plan.id}-${due.getFullYear()}${String(due.getMonth() + 1).padStart(2, '0')}`,
@@ -97,7 +82,7 @@ function executeDuePlans(txs) {
           qty: amount / price,
           price: +price.toPrecision(12),
           external: true,
-          dca: { plan: plan.name, mult },
+          dca: { plan: plan.name, mult: 1 },
         });
         delete plan.blockedAt;
       } else {
@@ -136,30 +121,33 @@ function dcaPlanStats(plan, txs) {
 
 /**
  * Simulatie: wat had dit plan de afgelopen `months` maanden gedaan?
- * Retourneert {fixed, ai} elk met {invested, value, ret, buys:[{idx, amount}]}.
+ * Retourneert {fixed} met {invested, value, ret, buys:[{idx, amount}]}.
  */
 function simulateDca(assetId, amount, day, months = 12) {
   const prices = MARKET.prices[assetId];
-  const days = Math.min(HISTORY_DAYS, Math.ceil(months * 31));
-  if (!prices || !hasReliableHistory(assetId, days)) return null;
+  if (!prices || !isFreshPrice(assetId)) return null;
   const now = new Date();
 
-  const runMode = (mode) => {
+  const runFixed = () => {
     let qty = 0, invested = 0;
     const buys = [];
     for (let m = months; m >= 1; m--) {
       const d = new Date(now.getFullYear(), now.getMonth() - m, day, 12);
-      const idx = dateToIndex(d.toISOString());
-      const p = prices[idx];
+      const dueIdx = dateToIndex(d.toISOString());
+      let idx = -1;
+      for (let candidate = dueIdx; candidate <= Math.min(HISTORY_DAYS - 1, dueIdx + 7); candidate++) {
+        if (isObservedPrice(assetId, candidate)) { idx = candidate; break; }
+      }
+      const p = idx >= 0 ? prices[idx] : null;
       if (!p || p <= 0) continue;
-      const mult = mode === 'ai' ? dcaAiMultiplier(assetId, idx) : 1;
-      const amt = amount * mult;
+      const amt = amount;
       qty += amt / p;
       invested += amt;
-      buys.push({ idx, amount: amt, mult });
+      buys.push({ idx, amount: amt, mult: 1 });
     }
     const value = qty * prices[HISTORY_DAYS - 1];
     return { invested, value, ret: invested > 0 ? (value / invested - 1) * 100 : 0, buys };
   };
-  return { fixed: runMode('fixed'), ai: runMode('ai') };
+  const fixed = runFixed();
+  return fixed.buys.length ? { fixed } : null;
 }

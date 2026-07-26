@@ -12,6 +12,7 @@
 const CUSTOM_KEY = 'vermogen_custom_v2';
 const LEGACY_CUSTOM_KEY = 'vermogen_custom_v1';
 const MODE_KEY = 'vermogen_mode';
+const TARGET_ALLOCATIONS_KEY = 'vermogen_targets_v1';
 const BACKUP_SCHEMA_VERSION = 4;
 const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
@@ -33,6 +34,7 @@ const DEVICE_PREFERENCE_KEYS = Object.freeze([
   PRICE_ROUTING_VERSION_KEY,
   'vermogen_alpha_vantage_key_v1',
   'vermogen_theme_v1',
+  'vermogen_experiments_v1',
 ]);
 
 function storageKeys() {
@@ -771,6 +773,23 @@ function normalizeBackupReconciliation(snapshot, assetIds) {
   return clean;
 }
 
+function normalizeBackupTargets(targets, assetIds) {
+  if (targets === undefined || targets === null) return {};
+  if (typeof targets !== 'object' || Array.isArray(targets)) throw new Error('Backup bevat ongeldige doelallocaties.');
+  const entries = Object.entries(targets);
+  if (entries.length > MAX_IMPORT_ASSETS + 1) throw new Error('Backup bevat te veel doelallocaties.');
+  const clean = {};
+  for (const [rawId, rawValue] of entries) {
+    const id = rawId === 'CASH' ? 'CASH' : normalizeAssetId(rawId);
+    const value = Number(rawValue);
+    if ((!assetIds.has(id) && id !== 'CASH') || !Number.isFinite(value) || value < 0 || value > 100) {
+      throw new Error('Backup bevat een ongeldige doelallocatie.');
+    }
+    clean[id] = value;
+  }
+  return clean;
+}
+
 function restoreBackup(root, { commit = true } = {}) {
   if (root?.meta?.kind !== 'vermogen-backup') return null;
   if (!SUPPORTED_BACKUP_SCHEMA_VERSIONS.has(root?.schemaVersion)) throw new Error(`Backupversie ${root?.schemaVersion ?? 'onbekend'} wordt niet ondersteund.`);
@@ -822,6 +841,7 @@ function restoreBackup(root, { commit = true } = {}) {
   const transactionIds = new Set(transactions.map(tx => tx.id));
   if (transactionIds.size !== transactions.length) throw new Error('Backup bevat dubbele transactie-id’s.');
   const reconciliation = normalizeBackupReconciliation(state.reconciliation, assetIds);
+  const targetAllocations = normalizeBackupTargets(state.targetAllocations, assetIds);
 
   const report = {
     txCount: transactions.length,
@@ -846,6 +866,7 @@ function restoreBackup(root, { commit = true } = {}) {
     [LEGACY_LIVEHIST_KEY]: datedMarket ? null : JSON.stringify(state.liveHistory && typeof state.liveHistory === 'object' ? state.liveHistory : {}),
     vermogen_yahoo_v1: JSON.stringify(state.yahooMap && typeof state.yahooMap === 'object' ? state.yahooMap : {}),
     [RECONCILIATION_KEY]: reconciliation ? JSON.stringify(reconciliation) : null,
+    [TARGET_ALLOCATIONS_KEY]: JSON.stringify(targetAllocations),
     ...currentDevicePreferences(),
   };
   if (commit) commitStorage(updates, { clearNamespace: true });
@@ -1483,6 +1504,7 @@ function createBackupPayload(txs) {
       liveHistory: loadLiveHistory(),
       yahooMap: JSON.parse(localStorage.getItem('vermogen_yahoo_v1') || '{}'),
       reconciliation: loadReconciliation(),
+      targetAllocations: JSON.parse(localStorage.getItem(TARGET_ALLOCATIONS_KEY) || '{}'),
     },
   };
 }
