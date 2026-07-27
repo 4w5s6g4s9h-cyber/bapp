@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=30"></script>
-<link rel="stylesheet" href="css/style.css?v=30">
+<script src="js/theme.js?v=31"></script>
+<link rel="stylesheet" href="css/style.css?v=31">
 </head>
 <body>
 
@@ -180,6 +180,15 @@
         <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
 
+      <details class="analysis-guide" open>
+        <summary>Zo lees je deze assetanalyse</summary>
+        <div class="analysis-guide-grid">
+          <div><b>Koers en historie</b><span>De koerskaart gebruikt de laatst waargenomen bronkoers. Controleer altijd de datum en hoeveel echte historische waarnemingen beschikbaar zijn.</span></div>
+          <div><b>RSI en MACD</b><span>Dit zijn beschrijvende indicatoren van recent momentum. Een hoge of lage waarde is op zichzelf geen koop- of verkoopsignaal.</span></div>
+          <div><b>Datagrens</b><span>Ontbrekende, gereconstrueerde of verouderde koersen beperken de analyse. De app blokkeert onderdelen als de dekking onvoldoende is.</span></div>
+        </div>
+      </details>
+
       <div class="kpi-grid four">
         <div class="kpi-card"><div class="kpi-label">Koers</div><div class="kpi-value sm" id="a-price"></div><div class="kpi-delta" id="a-day"></div><div class="kpi-freshness" id="a-price-asof"></div></div>
         <div class="kpi-card"><div class="kpi-label">Volatiliteit (1j)</div><div class="kpi-value sm" id="a-vol"></div><div class="kpi-delta muted">geannualiseerd</div></div>
@@ -230,6 +239,14 @@
         <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
         <button class="experiment-tab active" data-analysis-target="mllab" role="tab" aria-selected="true">⚗ Experimenten</button>
       </nav>
+      <details class="analysis-guide" open>
+        <summary>Zo lees je de experimenten</summary>
+        <div class="analysis-guide-grid">
+          <div><b>Walk-forward</b><span>Elk model leert alleen van oudere data en wordt daarna op een nieuwer, onaangeraakt tijdvak getest.</span></div>
+          <div><b>Vergelijking</b><span>Let vooral op foutmaten en stabiliteit over meerdere rondes; één toevallig goede ronde bewijst niets.</span></div>
+          <div><b>Datagrens</b><span>Dit is een educatief laboratorium. De uitkomst stuurt geen portefeuille, transactie, alert of DCA-plan aan.</span></div>
+        </div>
+      </details>
       <div class="card">
         <div class="card-head">
           <h2>Model-arena <span class="tag tag-ai">walk-forward validatie</span></h2>
@@ -255,6 +272,14 @@
         <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
         <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
+      <details class="analysis-guide" open>
+        <summary>Zo lees je de planning</summary>
+        <div class="analysis-guide-grid">
+          <div><b>Bandbreedte</b><span>De onder-, midden- en bovenzijde tonen mogelijke uitkomsten onder vaste aannames, niet de verwachte toekomstige koers.</span></div>
+          <div><b>Inleg</b><span>De maandelijkse inleg wordt in elke simulatie gelijk toegepast. Verander haar om het effect van je eigen gedrag te verkennen.</span></div>
+          <div><b>Aannames</b><span>Voorzichtig, Basis en Groei gebruiken verschillende rendementen en volatiliteit. Geen scenario past zich automatisch aan de markt aan.</span></div>
+        </div>
+      </details>
       <div class="card">
         <div class="card-head">
           <h2>Vermogensscenario’s</h2>
@@ -306,6 +331,15 @@
         <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
 
+      <details class="analysis-guide" open>
+        <summary>Zo lees je de strategietest</summary>
+        <div class="analysis-guide-grid">
+          <div><b>Equity-curve</b><span>Alle lijnen starten op 100, zodat strategieën vergelijkbaar zijn. Een hogere eindstand zegt niets zonder drawdown en aantal transacties.</span></div>
+          <div><b>Out-of-sample</b><span>Auto-tune kiest regels op het eerste deel van de historie en controleert ze op het latere deel. Dat verkleint, maar voorkomt geen overfitting.</span></div>
+          <div><b>Datagrens</b><span>Resultaten zijn historisch, inclusief 0,15% transactiekosten, en vormen geen garantie of uitvoerbaar handelsadvies.</span></div>
+        </div>
+      </details>
+
       <div class="card">
         <div class="card-head">
           <h2>Equity-curve (start = 100)</h2>
@@ -353,6 +387,15 @@
         <button data-analysis-target="backtest" role="tab" aria-selected="false">▶ Strategie</button>
         <button class="experiment-tab" data-analysis-target="mllab" role="tab" aria-selected="false" hidden>⚗ Experimenten</button>
       </nav>
+
+      <details class="analysis-guide" open>
+        <summary>Zo lees je de portefeuilleanalyse</summary>
+        <div class="analysis-guide-grid">
+          <div><b>Risico</b><span>Volatiliteit meet schommelingen; max. drawdown de grootste historische daling vanaf een eerdere piek. Lager is niet automatisch beter.</span></div>
+          <div><b>Sharpe</b><span>De Sharpe-ratio zet historisch overrendement af tegen schommelingen. Hij is gevoelig voor de gekozen periode en datakwaliteit.</span></div>
+          <div><b>Diversificatie</b><span>De score combineert spreiding en onderlinge samenhang. Zij beoordeelt je verdeling, maar kiest geen optimale portefeuille.</span></div>
+        </div>
+      </details>
 
       <div class="kpi-grid four">
         <div class="kpi-card"><div class="kpi-label">Volatiliteit (1j)</div><div class="kpi-value sm" id="i-vol"></div><div class="kpi-delta muted">portefeuille, geannualiseerd</div></div>
@@ -496,7 +539,15 @@
         <div class="card-head"><h2>Nieuw plan</h2></div>
         <div class="dca-form">
           <div class="form-row"><label>Naam</label><input type="text" id="dca-name" class="input" placeholder="bv. Maandelijks VWCE"></div>
-          <div class="form-row"><label>Asset</label><select id="dca-asset" class="select full"></select></div>
+          <div class="form-row">
+            <label for="dca-asset-search">Asset</label>
+            <div class="open-asset-picker" id="dca-asset-picker">
+              <input type="text" id="dca-asset-search" class="input" placeholder="Zoek op naam of ticker, ook buiten je portefeuille…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dca-asset-suggest">
+              <input type="hidden" id="dca-asset">
+              <div id="dca-asset-suggest" class="suggest-box" role="listbox" hidden></div>
+              <p class="picker-status muted" id="dca-asset-status" role="status" aria-live="polite">Kies een bestaande asset of laat eerst gecontroleerde koershistorie ophalen. Daarna is de asset ook beschikbaar bij Analyse, Transacties en Alerts.</p>
+            </div>
+          </div>
           <div class="form-row"><label>Bedrag per maand (€)</label><input type="number" id="dca-amount" class="input" min="10" step="10" value="100"></div>
           <div class="form-row"><label>Dag van de maand (1–28)</label><input type="number" id="dca-day" class="input" min="1" max="28" value="1"></div>
         </div>
@@ -557,6 +608,12 @@
             <button class="btn btn-ghost" id="set-backup-download" hidden>⬇ Download herstelkopie</button>
             <button class="btn btn-ghost btn-danger" id="set-backup-disconnect" hidden>Ontkoppelen</button>
           </div>
+          <dl class="backup-identity" aria-label="Details van de automatische back-up">
+            <div><dt>Type</dt><dd id="set-backup-kind">Wordt bepaald…</dd></div>
+            <div><dt>Naam</dt><dd id="set-backup-name">Wordt bepaald…</dd></div>
+            <div><dt>Waar bewaard</dt><dd id="set-backup-location">Wordt bepaald…</dd></div>
+            <div><dt>Laatste update</dt><dd id="set-backup-updated">Nog niet bekend</dd></div>
+          </dl>
           <p class="backup-status muted" id="set-backup-status" role="status" aria-live="polite">Backupstatus wordt geladen…</p>
         </div>
         <p class="explain">JSON-import vervangt portfoliodata; CSV-import (DEGIRO/Bitvavo) vult aan. Iedere route toont eerst een niet-schrijvende preview en vereist bevestiging. Een versie-4-backup bevat de volledige cashledger, assets, gedateerde koershistorie met kwaliteitsstatus, watchlist, alerts, DCA-plannen en brokerreconciliatie. Versies 2 en 3 blijven importeerbaar; hun ongedateerde koersreeksen worden uit voorzorg als gereconstrueerd gemarkeerd. <b>Let op:</b> localStorage is gekoppeld aan de website-origin en is niet versleuteld; gebruik een privéapparaat en commit of deel je backup niet.</p>
@@ -704,16 +761,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=30"></script>
-<script src="js/ml.js?v=30"></script>
-<script src="js/charts.js?v=30"></script>
-<script src="js/quant.js?v=30"></script>
-<script src="js/backtest.js?v=30"></script>
-<script src="js/catalog.js?v=30"></script>
-<script src="js/dca.js?v=30"></script>
-<script src="js/importer.js?v=30"></script>
-<script src="js/alerts.js?v=30"></script>
-<script src="js/backup.js?v=30"></script>
-<script src="js/app.js?v=30"></script>
+<script src="js/data.js?v=31"></script>
+<script src="js/ml.js?v=31"></script>
+<script src="js/charts.js?v=31"></script>
+<script src="js/quant.js?v=31"></script>
+<script src="js/backtest.js?v=31"></script>
+<script src="js/catalog.js?v=31"></script>
+<script src="js/dca.js?v=31"></script>
+<script src="js/importer.js?v=31"></script>
+<script src="js/alerts.js?v=31"></script>
+<script src="js/backup.js?v=31"></script>
+<script src="js/app.js?v=31"></script>
 </body>
 </html>

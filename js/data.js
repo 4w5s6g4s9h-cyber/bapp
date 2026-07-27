@@ -617,8 +617,8 @@ function isFutureCalendarDate(value, reference = new Date()) {
 
 function emptyLedgerPosition() { return { qty: 0, cost: 0, realized: 0 }; }
 
-function addLedgerIssue(ledger, tx, code, message) {
-  ledger.issues.push({ txId: tx.id, date: tx.date, asset: tx.asset || '', code, message });
+function addLedgerIssue(ledger, tx, code, message, details = {}) {
+  ledger.issues.push({ txId: tx.id, date: tx.date, asset: tx.asset || '', code, message, details });
 }
 
 /** Past één gevalideerde gebeurtenis toe en retourneert de externe flow naar de portefeuille. */
@@ -636,7 +636,11 @@ function applyLedgerTransaction(ledger, tx) {
     ledger.taxes += transactionTaxEur(tx);
   } else if (tx.type === 'sell') {
     if (tx.qty > position.qty + 1e-9) {
-      addLedgerIssue(ledger, tx, 'oversell', `Verkoop van ${tx.qty} ${tx.asset} overschrijdt het beschikbare aantal ${position.qty}.`);
+      addLedgerIssue(ledger, tx, 'oversell', 'Verkoop overschrijdt de beschikbare positie.', {
+        requestedQty: tx.qty,
+        availableQty: position.qty,
+        shortageQty: Math.max(0, tx.qty - position.qty),
+      });
       return 0;
     }
     const avg = position.qty > 0 ? position.cost / position.qty : 0;
@@ -673,7 +677,11 @@ function applyLedgerTransaction(ledger, tx) {
     externalFlow += transactionTransferValueEur(tx);
   } else if (tx.type === 'transfer_out') {
     if (tx.qty > position.qty + 1e-9) {
-      addLedgerIssue(ledger, tx, 'overtransfer', `Transfer van ${tx.qty} ${tx.asset} overschrijdt het beschikbare aantal ${position.qty}.`);
+      addLedgerIssue(ledger, tx, 'overtransfer', 'Uitgaande transfer overschrijdt de beschikbare positie.', {
+        requestedQty: tx.qty,
+        availableQty: position.qty,
+        shortageQty: Math.max(0, tx.qty - position.qty),
+      });
       return 0;
     }
     const avg = position.qty > 0 ? position.cost / position.qty : 0;
@@ -949,6 +957,7 @@ function round2(x) { return Math.round(x * 100) / 100; }
 const fmtEUR = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const fmtEUR2 = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtNum = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 4 });
+const fmtQty = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 8 });
 const fmtDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDateShort = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
 

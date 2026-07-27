@@ -212,7 +212,7 @@ $$('.analysis-workspace-nav button').forEach(button => {
    SELECTS (opnieuw opbouwen na import)
    ============================================================ */
 function rebuildAssetSelects() {
-  for (const sel of [$('#asset-select'), $('#tx-asset'), $('#bt-asset'), $('#dca-asset')]) {
+  for (const sel of [$('#asset-select'), $('#tx-asset'), $('#bt-asset'), $('#al-asset')]) {
     const cur = sel.value;
     sel.innerHTML = '';
     if (sel.id === 'tx-asset') {
@@ -501,16 +501,32 @@ async function addEntryToWatch(entry) {
   addToWatch(entry.id);
 }
 
-async function searchCryptoAndWatch(query) {
-  if (!networkConsentEnabled()) { toast('⚠️ Sta eerst externe koersdata toe bij Instellingen'); return; }
+async function findCryptoAssetEntry(query) {
+  if (!networkConsentEnabled()) return { ok: false, error: 'Sta eerst externe koersdata toe bij Instellingen.' };
   try {
     const res = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!res.ok) throw new Error('Netwerkfout');
     const data = await res.json();
     const coin = data.coins?.[0];
-    if (!coin) { toast(`⚠️ Geen crypto gevonden voor "${query}"`); return; }
-    await addEntryToWatch({ id: normalizeAssetId(coin.symbol), name: cleanDisplayText(coin.name, 80), type: 'Crypto', cg: cleanDisplayText(coin.id, 100) });
-  } catch (e) { toast('⚠️ CoinGecko-zoekopdracht mislukt'); }
+    if (!coin) return { ok: false, error: `Geen crypto gevonden voor “${cleanDisplayText(query, 50)}”.` };
+    return {
+      ok: true,
+      entry: {
+        id: normalizeAssetId(coin.symbol),
+        name: cleanDisplayText(coin.name, 80),
+        type: 'Crypto',
+        cg: cleanDisplayText(coin.id, 100),
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: 'CoinGecko-zoekopdracht mislukt.' };
+  }
+}
+
+async function searchCryptoAndWatch(query) {
+  const result = await findCryptoAssetEntry(query);
+  if (!result.ok) { toast('⚠️ ' + result.error); return; }
+  await addEntryToWatch(result.entry);
 }
 
 function buildWatchSuggestions(q) {
@@ -1287,6 +1303,37 @@ function renderTransactions() {
   renderImportReport();
 }
 
+function ledgerIssuePresentation(issue) {
+  const details = issue.details || {};
+  const asset = cleanDisplayText(issue.asset || '', 16);
+  let title = issue.message;
+  if ((issue.code === 'oversell' || issue.code === 'overtransfer')
+      && Number.isFinite(details.requestedQty) && Number.isFinite(details.availableQty)) {
+    const action = issue.code === 'oversell' ? 'Verkoop' : 'Uitgaande transfer';
+    const shortage = Number.isFinite(details.shortageQty)
+      ? details.shortageQty
+      : Math.max(0, details.requestedQty - details.availableQty);
+    title = `${action} ${fmtQty.format(details.requestedQty)} ${asset} · beschikbaar ${fmtQty.format(details.availableQty)} · tekort ${fmtQty.format(shortage)}`;
+  }
+  const guidance = {
+    'negative-cash': 'Controleer of vóór dit moment een storting ontbreekt of een trade ten onrechte als intern is geboekt.',
+    oversell: 'Niet verwerkt. Controleer eerst de oudste melding voor deze asset: vaak ontbreekt een eerdere aankoop/transfer of is de verkochte hoeveelheid onjuist.',
+    overtransfer: 'Niet verwerkt. Controleer eerst de oudste melding voor deze asset of boek de inkomende transfer op de juiste eerdere datum.',
+    'split-without-position': 'Niet verwerkt. Koppel de split aan een bestaande positie of corrigeer de boekingsdatum.',
+    'future-transaction': 'Niet verwerkt zolang de datum in de toekomst ligt. Corrigeer de boekingsdatum als dat niet de bedoeling is.',
+  };
+  const date = issue.date && Number.isFinite(new Date(issue.date).getTime())
+    ? fmtDate.format(new Date(issue.date))
+    : '';
+  const skipped = ['oversell', 'overtransfer', 'split-without-position', 'future-transaction'].includes(issue.code);
+  return {
+    title,
+    guidance: guidance[issue.code] || 'Controleer de betrokken boeking en de oorspronkelijke brokerexport.',
+    date,
+    state: skipped ? 'Niet verwerkt' : 'Controle nodig',
+  };
+}
+
 function renderLedgerSummary() {
   const ledger = state.portfolio?.ledger || buildPortfolioLedger(state.txs);
   const openCost = Object.values(ledger.positions).reduce((sum, position) => sum + position.cost, 0);
@@ -1302,20 +1349,16 @@ function renderLedgerSummary() {
   const issues = ledger.issues;
   const holder = $('#ledger-issues');
   if (!issues.length) { holder.innerHTML = ''; return; }
-  const guidance = {
-    'negative-cash': 'Controleer of een storting ontbreekt of markeer direct extern afgerekende trades correct.',
-    oversell: 'Controleer de verkochte hoeveelheid of een ontbrekende aankoop/transfer.',
-    overtransfer: 'Controleer de transferhoeveelheid of boek eerst de inkomende transfer.',
-    'split-without-position': 'Koppel de split aan een bestaande positie of corrigeer de datum.',
-    'future-transaction': 'Corrigeer de boekingsdatum; toekomstige regels tellen nog niet mee.',
-  };
   holder.innerHTML = `
-    <details class="ledger-issues-panel">
+    <details class="ledger-issues-panel" open>
       <summary><span>⚠ ${issues.length} boekhoudkundig aandachtspunt${issues.length > 1 ? 'en' : ''}</span><span class="details-hint">bekijk hersteladvies</span></summary>
-      <ul>${issues.map(issue => `<li>
-        <span><b>${escapeHTML(issue.message)}</b><small>${escapeHTML(guidance[issue.code] || 'Controleer de betrokken boeking en brokerexport.')}</small></span>
+      <p class="ledger-issues-intro">Verkopen, uitgaande transfers, splits en toekomstige boekingen die niet uitvoerbaar zijn, worden uit voorzorg overgeslagen. Los per asset de <b>oudste melding eerst</b> op; latere tekorten kunnen daarvan een gevolg zijn.</p>
+      <ul>${issues.map(issue => {
+        const presentation = ledgerIssuePresentation(issue);
+        return `<li>
+        <span><b class="ledger-issue-title">${escapeHTML(presentation.title)}</b><small>${escapeHTML(presentation.guidance)}</small><span class="ledger-issue-meta"><span class="ledger-issue-state">${escapeHTML(presentation.state)}</span>${presentation.date ? `<span>${escapeHTML(presentation.date)}</span>` : ''}</span></span>
         ${issue.txId ? `<button class="btn btn-ghost btn-xs" data-ledger-tx="${escapeHTML(issue.txId)}">Toon boeking</button>` : ''}
-      </li>`).join('')}</ul>
+      </li>`; }).join('')}</ul>
     </details>`;
   holder.querySelectorAll('[data-ledger-tx]').forEach(button => {
     button.addEventListener('click', () => {
@@ -2598,8 +2641,160 @@ $('#holdings-head').addEventListener('click', e => {
 /* ============================================================
    DCA-PLANNEN
    ============================================================ */
+const dcaAssetSearch = $('#dca-asset-search');
+const dcaAssetValue = $('#dca-asset');
+const dcaAssetSuggestions = $('#dca-asset-suggest');
+const dcaAssetStatus = $('#dca-asset-status');
+let dcaSuggestionItems = [];
+let dcaSuggestionTimer = null;
+
+function setDcaAssetStatus(text, tone = '') {
+  dcaAssetStatus.textContent = text;
+  dcaAssetStatus.className = `picker-status muted${tone ? ` ${tone}` : ''}`;
+}
+
+function selectDcaAsset(asset) {
+  if (!asset) return;
+  dcaAssetValue.value = asset.id;
+  dcaAssetSearch.value = `${asset.name} (${asset.id})`;
+  dcaAssetSuggestions.hidden = true;
+  dcaAssetSearch.setAttribute('aria-expanded', 'false');
+  setDcaAssetStatus(`Geselecteerd: ${asset.name} (${asset.id}) · bronhistorie beschikbaar.`, 'is-selected');
+  renderDcaPreview();
+}
+
+async function registerDcaAsset(entry) {
+  dcaAssetSuggestions.hidden = true;
+  dcaAssetSearch.setAttribute('aria-expanded', 'false');
+  dcaAssetSearch.disabled = true;
+  $('#dca-create').disabled = true;
+  setDcaAssetStatus(`Koershistorie voor ${entry.name} ophalen en controleren…`, 'is-loading');
+  const result = await addWatchAsset(entry);
+  dcaAssetSearch.disabled = false;
+  $('#dca-create').disabled = false;
+  if (!result.ok) {
+    setDcaAssetStatus(result.error, 'has-warning');
+    toast('⚠️ ' + result.error);
+    dcaAssetSearch.focus();
+    return;
+  }
+  rebuildAssetSelects();
+  const asset = assetById(entry.id);
+  if (!asset) {
+    setDcaAssetStatus('De asset is opgehaald, maar kon niet worden geselecteerd.', 'has-warning');
+    return;
+  }
+  selectDcaAsset(asset);
+  toast(`✓ ${asset.name} is nu beschikbaar in alle assetmenu’s`);
+}
+
+async function searchCryptoForDca(query) {
+  dcaAssetSuggestions.hidden = true;
+  dcaAssetSearch.setAttribute('aria-expanded', 'false');
+  setDcaAssetStatus(`Crypto “${query}” zoeken…`, 'is-loading');
+  const result = await findCryptoAssetEntry(query);
+  if (!result.ok) {
+    setDcaAssetStatus(result.error, 'has-warning');
+    toast('⚠️ ' + result.error);
+    return;
+  }
+  await registerDcaAsset(result.entry);
+}
+
+function buildDcaAssetSuggestions(query) {
+  const raw = query.trim();
+  const q = raw.toLowerCase();
+  if (!q) return [];
+  const items = [];
+  const seen = new Set();
+  for (const asset of ASSETS) {
+    if (!asset.id.toLowerCase().includes(q) && !asset.name.toLowerCase().includes(q)) continue;
+    seen.add(asset.id);
+    items.push({
+      icon: '◉', label: `${asset.name} (${asset.id})`, type: `${asset.type} · beschikbaar`,
+      run: () => selectDcaAsset(asset),
+    });
+  }
+  for (const entry of CATALOG) {
+    if (seen.has(entry.id) || assetById(entry.id)) continue;
+    if (!entry.id.toLowerCase().includes(q) && !entry.name.toLowerCase().includes(q)) continue;
+    seen.add(entry.id);
+    items.push({
+      icon: '+', label: `${entry.name} (${entry.id})`, type: `${entry.type} · koersdata ophalen`,
+      run: () => registerDcaAsset(entry),
+    });
+  }
+  const ticker = raw.toUpperCase();
+  if (/^[A-Z0-9.\-]{1,10}$/.test(ticker) && !seen.has(ticker) && !assetById(ticker)) {
+    items.push({
+      icon: '🔎', label: `Beursticker “${ticker}” controleren`, type: 'Yahoo Finance',
+      run: () => registerDcaAsset({ id: ticker, name: ticker, type: 'Aandeel' }),
+    });
+  }
+  if (q.length >= 3) {
+    items.push({
+      icon: '🔎', label: `“${raw}” als crypto zoeken`, type: 'CoinGecko',
+      run: () => searchCryptoForDca(raw),
+    });
+  }
+  return items.slice(0, 8);
+}
+
+function renderDcaAssetSuggestions() {
+  if (!dcaSuggestionItems.length) {
+    dcaAssetSuggestions.hidden = true;
+    dcaAssetSearch.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  dcaAssetSuggestions.innerHTML = dcaSuggestionItems.map((item, index) => `
+    <div class="suggest-item" data-i="${index}" role="option">
+      <span>${escapeHTML(item.icon)}</span>${escapeHTML(item.label)}<span class="s-type">${escapeHTML(item.type)}</span>
+    </div>`).join('');
+  dcaAssetSuggestions.hidden = false;
+  dcaAssetSearch.setAttribute('aria-expanded', 'true');
+  dcaAssetSuggestions.querySelectorAll('.suggest-item').forEach(element => {
+    element.addEventListener('mousedown', event => {
+      event.preventDefault();
+      const item = dcaSuggestionItems[Number(element.dataset.i)];
+      item?.run();
+    });
+  });
+}
+
+dcaAssetSearch.addEventListener('input', () => {
+  dcaAssetValue.value = '';
+  dcaSuggestionItems = [];
+  dcaAssetSuggestions.hidden = true;
+  dcaAssetSearch.setAttribute('aria-expanded', 'false');
+  renderDcaPreview();
+  clearTimeout(dcaSuggestionTimer);
+  const query = dcaAssetSearch.value.trim();
+  setDcaAssetStatus(query
+    ? 'Kies een resultaat. Bij een nieuwe asset controleert de app eerst echte koershistorie.'
+    : 'Kies een bestaande asset of laat eerst gecontroleerde koershistorie ophalen. Daarna is de asset ook beschikbaar bij Analyse, Transacties en Alerts.');
+  dcaSuggestionTimer = setTimeout(() => {
+    dcaSuggestionItems = buildDcaAssetSuggestions(dcaAssetSearch.value);
+    renderDcaAssetSuggestions();
+  }, 150);
+});
+dcaAssetSearch.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && dcaSuggestionItems.length) {
+    event.preventDefault();
+    dcaSuggestionItems[0].run();
+  } else if (event.key === 'Escape') {
+    dcaAssetSuggestions.hidden = true;
+    dcaAssetSearch.setAttribute('aria-expanded', 'false');
+  }
+});
+dcaAssetSearch.addEventListener('focus', () => {
+  if (dcaSuggestionItems.length && dcaAssetSearch.value.trim() && !dcaAssetValue.value) renderDcaAssetSuggestions();
+});
+dcaAssetSearch.addEventListener('blur', () => setTimeout(() => {
+  dcaAssetSuggestions.hidden = true;
+  dcaAssetSearch.setAttribute('aria-expanded', 'false');
+}, 150));
+
 function renderDca() {
-  if (!ASSETS.length) return;
   renderDcaPreview();
   renderDcaPlans();
 }
@@ -2635,7 +2830,7 @@ function renderDcaPreview() {
     <p class="explain" style="margin-bottom:0">📊 <b>Simulatie:</b> was dit plan 12 maanden geleden gestart op ${escapeHTML(a.name)}:</p>
     <div class="dca-preview-grid">${card('Vast bedrag', sim.fixed)}</div>`;
 }
-['dca-asset', 'dca-amount', 'dca-day'].forEach(id => $(`#${id}`).addEventListener('input', renderDcaPreview));
+['dca-amount', 'dca-day'].forEach(id => $(`#${id}`).addEventListener('input', renderDcaPreview));
 
 $('#dca-create').addEventListener('click', () => {
   const { name, asset, amount, day } = dcaFormValues();
@@ -2652,6 +2847,10 @@ $('#dca-create').addEventListener('click', () => {
   });
   saveDcaPlans(plans);
   $('#dca-name').value = '';
+  dcaAssetValue.value = '';
+  dcaAssetSearch.value = '';
+  setDcaAssetStatus('Plan opgeslagen. Zoek een asset om nog een plan te maken.');
+  renderDcaPreview();
   renderDcaPlans();
   toast('⟳ DCA-plan aangemaakt — eerste inleg op de eerstvolgende plandag');
 });

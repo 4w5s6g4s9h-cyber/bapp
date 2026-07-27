@@ -30,6 +30,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="import-preview-confirm"/);
   assert.match(html, /id="set-backup-connect"/);
   assert.match(html, /id="set-backup-download"/);
+  assert.match(html, /id="set-backup-name"/);
+  assert.match(html, /id="set-backup-location"/);
   assert.match(html, /js\/backup\.js/);
   assert.match(html, /id="theme-quick-toggle"/);
   assert.equal((html.match(/data-theme-choice=/g) || []).length, 3);
@@ -45,7 +47,10 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.equal((html.match(/data-view="analysis"/g) || []).length, 1);
   assert.doesNotMatch(html, /data-view="(?:asset|backtest|insights)"/);
   assert.equal((html.match(/class="analysis-workspace-nav"/g) || []).length, 5);
+  assert.equal((html.match(/class="analysis-guide"/g) || []).length, 5);
   assert.match(html, /id="view-planning"/);
+  assert.match(html, /id="dca-asset-search"/);
+  assert.match(html, /id="dca-asset-suggest"/);
   assert.match(html, /id="set-experiments"/);
   assert.match(html, /id="target-allocation"/);
   assert.doesNotMatch(html, /AI-signaal|AI-gestuurd|id="btn-retrain"|data-view="mllab"/);
