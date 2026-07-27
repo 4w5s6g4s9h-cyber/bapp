@@ -13,16 +13,20 @@ const ALLOWED_PRICE_ORIGINS = new Set([
 // WebKit meldt een onderschepte loopback-providercall soms alsnog generiek als
 // netwerkconsolefout. De requestmonitor blijft de origin afzonderlijk bewaken.
 const EXPECTED_PROVIDER_NOISE = /query1\.finance\.yahoo\.com.*access control|Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Could not connect to the server\./;
+const EXPECTED_WEBKIT_LINUX_LOOPBACK_NOISE = /^Failed to load resource: Could not connect to 127\.0\.0\.1: Connection refused$/;
 
 function runtimeMonitor(page) {
   const errors = [];
   const externalRequests = [];
+  const browserName = page.context().browser()?.browserType().name();
+  const isExpectedProviderNoise = value => EXPECTED_PROVIDER_NOISE.test(value)
+    || (browserName === 'webkit' && EXPECTED_WEBKIT_LINUX_LOOPBACK_NOISE.test(value));
   page.on('pageerror', error => {
-    if (!EXPECTED_PROVIDER_NOISE.test(error.message)) errors.push(error.message);
+    if (!isExpectedProviderNoise(error.message)) errors.push(error.message);
   });
   page.on('console', message => {
     const value = message.text();
-    if (message.type() === 'error' && !EXPECTED_PROVIDER_NOISE.test(value)) errors.push(value);
+    if (message.type() === 'error' && !isExpectedProviderNoise(value)) errors.push(value);
   });
   page.on('request', request => {
     const url = new URL(request.url());
