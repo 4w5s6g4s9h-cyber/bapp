@@ -140,6 +140,7 @@ test('splits behouden totale kostbasis en ongeldige verkopen worden fail-closed 
       qty: position.qty, cost: position.cost, avgPrice: position.avgPrice,
       value: portfolio.values.at(-1), invested: totalInvested(txs),
       issueCodes: portfolio.ledger.issues.map(issue => issue.code),
+      issueDetails: portfolio.ledger.issues[0]?.details,
     };
   })()`);
   assert.equal(result.qty, 20);
@@ -148,6 +149,11 @@ test('splits behouden totale kostbasis en ongeldige verkopen worden fail-closed 
   assert.equal(result.value, 1000);
   assert.equal(result.invested, 1000);
   assert.deepEqual(JSON.parse(JSON.stringify(result.issueCodes)), ['oversell']);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.issueDetails)), {
+    requestedQty: 21,
+    availableQty: 20,
+    shortageQty: 1,
+  });
 });
 
 test('assettransfers gebruiken afzonderlijke kostbasis en externe waarde', () => {

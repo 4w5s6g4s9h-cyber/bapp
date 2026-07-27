@@ -207,6 +207,7 @@ test('lege staat, fail-closed importpreview en toetsenbordmodals werken als éé
 
   await page.locator('[data-view="analysis"]').click();
   await expect(page.locator('#view-asset')).toHaveClass(/active/);
+  await expect(page.locator('#view-asset .analysis-guide')).toContainText('RSI en MACD');
   await expect(page.locator('#view-asset [data-analysis-target="mllab"]')).toBeHidden();
   await page.locator('#view-asset [data-analysis-target="planning"]').click();
   await expect(page.locator('#view-planning')).toHaveClass(/active/);
@@ -275,10 +276,13 @@ test('Firefox-route bewaart iedere wijziging als downloadbare JSON-herstelkopie'
   await page.goto('/');
   await page.locator('[data-view="settings"]').click();
   await expect(page.locator('#set-backup-status')).toContainText('geen gekozen bestand rechtstreeks');
+  await expect(page.locator('#set-backup-kind')).toHaveText('Browserherstelkopie');
+  await expect(page.locator('#set-backup-location')).toContainText('websiteopslag');
   await expect(page.locator('#set-backup-connect')).toBeEnabled();
 
   await page.locator('#set-backup-connect').click();
   await expect(page.locator('#set-backup-status')).toContainText('Automatische JSON-herstelkopie actief');
+  await expect(page.locator('#set-backup-name')).toHaveText(/vermogen-automatische-backup-\d{4}-\d{2}-\d{2}\.json/);
   await expect(page.locator('#set-backup-download')).toBeVisible();
   expect(await page.evaluate(async () => JSON.parse((await readAutomaticBackupSnapshot()).json).state.transactions)).toEqual([]);
 
@@ -352,6 +356,9 @@ test('Chromium-route blijft het gekozen JSON-bestand rechtstreeks bijwerken', as
   await page.locator('[data-view="settings"]').click();
   await page.locator('#set-backup-connect').click();
   await expect(page.locator('#set-backup-status')).toContainText('Gekoppeld: gekoppeld-portfolio.json');
+  await expect(page.locator('#set-backup-kind')).toHaveText('Gekoppeld JSON-bestand');
+  await expect(page.locator('#set-backup-name')).toHaveText('gekoppeld-portfolio.json');
+  await expect(page.locator('#set-backup-location')).toContainText('volledige pad niet');
   expect(await page.evaluate(() => window.__automaticBackupWrites.length)).toBe(1);
 
   await page.evaluate(() => saveTransactions([{
@@ -359,6 +366,39 @@ test('Chromium-route blijft het gekozen JSON-bestand rechtstreeks bijwerken', as
   }]));
   await expect.poll(() => page.evaluate(() => window.__automaticBackupWrites.length)).toBe(2);
   expect(await page.evaluate(() => JSON.parse(window.__automaticBackupWrites.at(-1)).state.transactions.length)).toBe(1);
+  monitor.assertClean();
+});
+
+test('DCA zoekt buiten de portefeuille en ledgertekorten zijn leesbaar en herstelgericht', async ({ page }) => {
+  const monitor = runtimeMonitor(page);
+  const backup = backupFixture(4);
+  backup.state.assets.push({ id: 'V4C', name: 'Kandidaat buiten portefeuille', type: 'ETF', histSource: 'e2e' });
+  backup.state.market.V4C = JSON.parse(JSON.stringify(backup.state.market.V4B));
+  backup.state.transactions.push({
+    id: '4-oversell', date: backup.state.transactions.at(-1).date,
+    type: 'sell', asset: 'V4A', qty: 4.25, price: 105, external: true,
+  });
+  await page.goto('/');
+  await page.locator('#import-file').setInputFiles({
+    name: 'ux-ledger.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await applyPreviewAndWaitForReload(page);
+
+  await page.locator('[data-view="transactions"]').click();
+  await expect(page.locator('.ledger-issue-title')).toHaveText('Verkoop 4,25 V4A · beschikbaar 4 · tekort 0,25');
+  await expect(page.locator('.ledger-issue-state')).toContainText('Niet verwerkt');
+  await expect(page.locator('.ledger-issues-intro')).toContainText('oudste melding eerst');
+  await expect(page.locator('#ledger-issues')).not.toContainText('4.250000000');
+
+  await page.locator('[data-view="dca"]').click();
+  await page.locator('#dca-asset-search').fill('Kandidaat buiten portefeuille');
+  await expect(page.locator('#dca-asset-suggest')).toBeVisible();
+  await page.locator('#dca-asset-suggest .suggest-item').first().click();
+  await expect(page.locator('#dca-asset-status')).toContainText('Geselecteerd: Kandidaat buiten portefeuille (V4C)');
+  expect(await page.locator('#dca-asset').inputValue()).toBe('V4C');
+  await expect(page.locator('#dca-preview')).toContainText('Simulatie');
   monitor.assertClean();
 });
 
@@ -407,7 +447,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v30');
+  expect(cacheNames).toContain('vermogen-v31');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

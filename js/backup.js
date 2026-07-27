@@ -153,6 +153,24 @@ function automaticBackupFileName() {
   return cleanDisplayText(autoBackupState.handle?.name || 'vermogen-automatische-backup.json', 120);
 }
 
+function automaticBackupSnapshotName() {
+  const date = autoBackupState.lastWrittenAt ? new Date(autoBackupState.lastWrittenAt).toISOString().slice(0, 10) : 'JJJJ-MM-DD';
+  return `vermogen-automatische-backup-${date}.json`;
+}
+
+function setAutomaticBackupIdentity({ kind, name, location, updated }) {
+  const values = {
+    '#set-backup-kind': kind,
+    '#set-backup-name': name,
+    '#set-backup-location': location,
+    '#set-backup-updated': updated,
+  };
+  for (const [selector, value] of Object.entries(values)) {
+    const element = document.querySelector(selector);
+    if (element) element.textContent = value;
+  }
+}
+
 function renderAutomaticBackupStatus() {
   const statusEl = document.querySelector('#set-backup-status');
   const connect = document.querySelector('#set-backup-connect');
@@ -164,6 +182,12 @@ function renderAutomaticBackupStatus() {
   const mode = automaticBackupMode();
   autoBackupState.mode = mode;
   if (mode === 'none') {
+    setAutomaticBackupIdentity({
+      kind: 'Niet beschikbaar',
+      name: 'Geen automatische kopie',
+      location: 'Deze browser biedt geen afzonderlijke herstelopslag.',
+      updated: 'Niet van toepassing',
+    });
     statusEl.className = 'backup-status muted';
     statusEl.textContent = 'Automatische back-up is niet beschikbaar omdat deze browser geen IndexedDB-opslag aanbiedt. Handmatige JSON-export blijft actief.';
     connect.disabled = true;
@@ -174,6 +198,9 @@ function renderAutomaticBackupStatus() {
   }
 
   const linked = automaticBackupLinked();
+  const updated = autoBackupState.lastWrittenAt
+    ? new Date(autoBackupState.lastWrittenAt).toLocaleString('nl-NL')
+    : 'Nog niet bijgewerkt';
   connect.disabled = autoBackupState.status === 'writing';
   connect.hidden = mode === 'snapshot' && linked;
   connect.textContent = mode === 'file'
@@ -185,6 +212,14 @@ function renderAutomaticBackupStatus() {
   disconnect.hidden = !linked;
 
   if (mode === 'snapshot') {
+    setAutomaticBackupIdentity({
+      kind: 'Browserherstelkopie',
+      name: automaticBackupSnapshotName(),
+      location: linked
+        ? 'In de websiteopslag (IndexedDB) van deze browser; download haar voor een los bestand.'
+        : 'Nog niet geactiveerd; na activatie in de websiteopslag van deze browser.',
+      updated,
+    });
     let text = 'Deze browser kan geen gekozen bestand rechtstreeks blijven overschrijven. Activeer een afzonderlijke automatische JSON-herstelkopie in de browser; die kun je daarna downloaden.';
     let tone = 'muted';
     if (linked && autoBackupState.status === 'writing') { text = 'De automatische JSON-herstelkopie wordt bijgewerkt…'; tone = 'is-live'; }
@@ -202,6 +237,15 @@ function renderAutomaticBackupStatus() {
     statusEl.textContent = text;
     return;
   }
+
+  setAutomaticBackupIdentity({
+    kind: linked ? 'Gekoppeld JSON-bestand' : 'Nog niet gekoppeld',
+    name: automaticBackupFileName(),
+    location: linked
+      ? 'In de map die je zelf bij het koppelen koos. De browser deelt het volledige pad niet met de app.'
+      : 'Je kiest zelf een map en bestandsnaam wanneer je de koppeling activeert.',
+    updated,
+  });
 
   let text = 'Geen bestand gekoppeld; wijzigingen staan wel veilig in lokale browseropslag.';
   let tone = 'muted';
