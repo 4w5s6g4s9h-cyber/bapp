@@ -2,6 +2,14 @@
    app.js — state, views & interactie
    ============================================================ */
 
+const HOLDINGS_GROUP_STORAGE_KEY = 'vermogen_holdings_group_v1';
+const HOLDINGS_GROUPS = [
+  { key: 'ETF', label: 'ETF’s' },
+  { key: 'Aandeel', label: 'Aandelen' },
+  { key: 'Crypto', label: 'Crypto' },
+  { key: 'Overig', label: 'Overig' },
+];
+
 const state = {
   txs: loadTransactions(),
   range: { start: HISTORY_DAYS - 182, end: HISTORY_DAYS - 1 },
@@ -18,6 +26,7 @@ const state = {
   backtest: { data: null, playing: null },
   watchlist: null,          // wordt bij init geladen
   holdingsSort: { key: 'value', dir: -1 },
+  holdingsGrouped: localStorage.getItem(HOLDINGS_GROUP_STORAGE_KEY) !== 'off',
 };
 
 const $ = sel => document.querySelector(sel);
@@ -398,28 +407,62 @@ function renderHoldings(positions) {
     if (th.dataset.sort === key) th.classList.add(dir === 1 ? 'sorted-asc' : 'sorted-desc');
   });
 
-  for (const row of rows) {
-    const p = row.p, day = row.dayDisplay, freshness = row.freshness;
-    const prices = MARKET.prices[p.asset.id];
-    const spark = prices.slice(-7);
+  const groupToggle = $('#holdings-group-toggle');
+  groupToggle.classList.toggle('on', state.holdingsGrouped);
+  groupToggle.setAttribute('aria-pressed', String(state.holdingsGrouped));
+  groupToggle.setAttribute('aria-label', state.holdingsGrouped
+    ? 'Assettypes zijn gegroepeerd. Toon één doorlopende lijst.'
+    : 'Assettypes staan in één lijst. Groepeer op ETF, crypto en aandelen.');
+  groupToggle.title = state.holdingsGrouped
+    ? 'Groepering uitschakelen'
+    : 'Groeperen op ETF, crypto en aandelen';
 
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><div class="asset-cell">
-        <div class="asset-dot" style="background:${p.asset.color}">${escapeHTML(p.asset.id.slice(0, 4))}</div>
-        <div><div class="asset-name">${escapeHTML(p.asset.name)}</div><div class="asset-ticker">${escapeHTML(p.asset.id)} · ${escapeHTML(p.asset.type)}</div></div>
-      </div></td>
-      <td>${fmtEUR2.format(p.price)}<br><span class="price-asof${freshness.warning ? ' stale' : ''}">${escapeHTML(freshness.text)}</span></td>
-      <td>${day === null ? '<span class="muted">—</span>' : `<span class="pct ${day >= 0 ? 'up' : 'down'}">${fmtPct(day)}</span>`}</td>
-      <td>${fmtNum.format(p.qty)}</td>
-      <td><b>${fmtEUR.format(p.value)}</b></td>
-      <td><span class="pct ${p.gain >= 0 ? 'up' : 'down'}">${fmtSignedEUR(p.gain)}<br><span style="font-size:11px">${fmtPct(p.gainPct, 1)}</span></span></td>
-      <td>${sparklineSVG(spark)}</td>`;
-    tr.addEventListener('click', () => {
-      state.selectedAsset = p.asset.id;
-      gotoView('asset');
-    });
-    tbody.appendChild(tr);
+  const groupedRows = HOLDINGS_GROUPS.map(group => ({
+    ...group,
+    rows: rows.filter(row => {
+      const type = row.p.asset.type;
+      return group.key === 'Overig'
+        ? !['ETF', 'Crypto', 'Aandeel'].includes(type)
+        : type === group.key;
+    }),
+  })).filter(group => group.rows.length);
+  const showGroupHeaders = state.holdingsGrouped && groupedRows.length > 1;
+  const sections = showGroupHeaders ? groupedRows : [{ rows }];
+
+  for (const section of sections) {
+    if (showGroupHeaders) {
+      const groupRow = document.createElement('tr');
+      const count = section.rows.length;
+      groupRow.className = 'holdings-group-row';
+      groupRow.dataset.holdingsGroup = section.key;
+      groupRow.setAttribute('aria-label', `${section.label}, ${count} ${count === 1 ? 'positie' : 'posities'}`);
+      groupRow.innerHTML = `<th colspan="7"><span class="holdings-group-label">${escapeHTML(section.label)}</span><span class="holdings-group-count">${count} ${count === 1 ? 'positie' : 'posities'}</span></th>`;
+      tbody.appendChild(groupRow);
+    }
+
+    for (const row of section.rows) {
+      const p = row.p, day = row.dayDisplay, freshness = row.freshness;
+      const prices = MARKET.prices[p.asset.id];
+      const spark = prices.slice(-7);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><div class="asset-cell">
+          <div class="asset-dot" style="background:${p.asset.color}">${escapeHTML(p.asset.id.slice(0, 4))}</div>
+          <div><div class="asset-name">${escapeHTML(p.asset.name)}</div><div class="asset-ticker">${escapeHTML(p.asset.id)} · ${escapeHTML(p.asset.type)}</div></div>
+        </div></td>
+        <td>${fmtEUR2.format(p.price)}<br><span class="price-asof${freshness.warning ? ' stale' : ''}">${escapeHTML(freshness.text)}</span></td>
+        <td>${day === null ? '<span class="muted">—</span>' : `<span class="pct ${day >= 0 ? 'up' : 'down'}">${fmtPct(day)}</span>`}</td>
+        <td>${fmtNum.format(p.qty)}</td>
+        <td><b>${fmtEUR.format(p.value)}</b></td>
+        <td><span class="pct ${p.gain >= 0 ? 'up' : 'down'}">${fmtSignedEUR(p.gain)}<br><span style="font-size:11px">${fmtPct(p.gainPct, 1)}</span></span></td>
+        <td>${sparklineSVG(spark)}</td>`;
+      tr.addEventListener('click', () => {
+        state.selectedAsset = p.asset.id;
+        gotoView('asset');
+      });
+      tbody.appendChild(tr);
+    }
   }
 }
 
@@ -2635,6 +2678,12 @@ $('#holdings-head').addEventListener('click', e => {
   const key = th.dataset.sort;
   if (state.holdingsSort.key === key) state.holdingsSort.dir *= -1;
   else state.holdingsSort = { key, dir: key === 'name' ? 1 : -1 };
+  renderHoldings(currentPositions());
+});
+
+$('#holdings-group-toggle').addEventListener('click', () => {
+  state.holdingsGrouped = !state.holdingsGrouped;
+  localStorage.setItem(HOLDINGS_GROUP_STORAGE_KEY, state.holdingsGrouped ? 'on' : 'off');
   renderHoldings(currentPositions());
 });
 

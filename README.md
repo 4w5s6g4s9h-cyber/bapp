@@ -25,7 +25,7 @@ De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is
 
 ## Belangrijkste functies
 
-- Dashboard met effecten én cash, zichtbare bronkoersdatums, cashflow-gecorrigeerd dagresultaat, TWR, jaarlijks geldgewogen rendement (XIRR) en een direct onder de KPI’s zichtbare watchlist.
+- Dashboard met effecten én cash, zichtbare bronkoersdatums, cashflow-gecorrigeerd dagresultaat, TWR, jaarlijks geldgewogen rendement (XIRR), een direct onder de KPI’s zichtbare watchlist en een optionele, lokaal onthouden positiegroepering voor ETF’s, crypto en aandelen.
 - Cashledger voor koop/verkoop, storting/opname, dividend/rente, fees/belasting, splits en assettransfers. Interne trades veranderen de externe inleg niet.
 - Gemiddelde kostbasis, gerealiseerd resultaat, leesbaar afgeronde ledgerwaarschuwingen met tekort en herstelvolgorde, en brokerreconciliatie op aantallen en cash.
 - JSON-import en aanvullende DEGIRO/Bitvavo-CSV-import met brokerspecifieke exportuitleg, laatste-importstatus, verplichte preview vóór opslag, rijdiagnostiek, fees, cash-/assettransfers, transactiededupe en rollback bij opslagfouten.
@@ -104,7 +104,7 @@ npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-De tien logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, beide automatische back-uproutes, de expliciete lokale Firefox-route, herstelkopiedownload en -identiteit, broker-CSV-begeleiding, de Analyse-subnavigatie en uitleg, leesbare ledgertekorten, de open DCA-assetzoeker, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. De browserspecifieke checks draaien alleen in hun doelbrowser; over de drie browserprojecten zijn daardoor 24 tests actief en zes bewust overgeslagen.
+De elf logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, beide automatische back-uproutes, de expliciete lokale Firefox-route, herstelkopiedownload en -identiteit, broker-CSV-begeleiding, de Analyse-subnavigatie en uitleg, leesbare ledgertekorten, de open DCA-assetzoeker, optionele positiegroepering, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. De browserspecifieke checks draaien alleen in hun doelbrowser; over de drie browserprojecten zijn daardoor 27 tests actief en zes bewust overgeslagen.
 
 GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 17 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
 
