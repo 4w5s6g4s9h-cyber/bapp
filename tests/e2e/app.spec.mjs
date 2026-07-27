@@ -402,6 +402,52 @@ test('DCA zoekt buiten de portefeuille en ledgertekorten zijn leesbaar en herste
   monitor.assertClean();
 });
 
+test('positietabel groepeert optioneel per assettype en onthoudt de keuze', async ({ page }) => {
+  const monitor = runtimeMonitor(page);
+  const backup = backupFixture(4);
+  backup.state.assets[1].type = 'Crypto';
+  backup.state.assets.push({ id: 'V4C', name: 'Versie vier C', type: 'Aandeel', histSource: 'e2e' });
+  backup.state.market.V4C = JSON.parse(JSON.stringify(backup.state.market.V4B));
+  backup.state.transactions.push({
+    id: '4-buy-c', date: backup.state.transactions.at(-1).date,
+    type: 'buy', asset: 'V4C', qty: 1, price: 80, external: false,
+  });
+  backup.state.reconciliation = {
+    ...backup.state.reconciliation,
+    assets: { V4A: 4, V4B: 2, V4C: 1 },
+    cash: 360,
+  };
+
+  await page.goto('/');
+  await page.locator('#import-file').setInputFiles({
+    name: 'assettypes.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await applyPreviewAndWaitForReload(page);
+
+  await expect(page.locator('#holdings-group-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-holdings-group="ETF"]')).toContainText('ETF’s');
+  await expect(page.locator('[data-holdings-group="Crypto"]')).toContainText('Crypto');
+  await expect(page.locator('[data-holdings-group="Aandeel"]')).toContainText('Aandelen');
+  await expect(page.locator('.holdings-group-row')).toHaveCount(3);
+  expect(await page.locator('.holdings-group-label').allTextContents()).toEqual(['ETF’s', 'Aandelen', 'Crypto']);
+
+  await page.locator('#holdings-group-toggle').click();
+  await expect(page.locator('#holdings-group-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.holdings-group-row')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('vermogen_holdings_group_v1'))).toBe('off');
+
+  await page.reload();
+  await expect(page.locator('#holdings-group-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.holdings-group-row')).toHaveCount(0);
+
+  await page.locator('#holdings-group-toggle').click();
+  await expect(page.locator('.holdings-group-row')).toHaveCount(3);
+  expect(await page.evaluate(() => localStorage.getItem('vermogen_holdings_group_v1'))).toBe('on');
+  monitor.assertClean();
+});
+
 for (const schemaVersion of [2, 3, 4]) {
   test(`backup schema ${schemaVersion} doorloopt preview, restore en reload`, async ({ page }) => {
     const monitor = runtimeMonitor(page);
@@ -447,7 +493,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v31');
+  expect(cacheNames).toContain('vermogen-v32');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

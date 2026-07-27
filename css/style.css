@@ -301,6 +301,18 @@ h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
 .holdings-table tbody tr { cursor: pointer; transition: background 0.13s ease; }
 .holdings-table tbody tr:hover { background: rgba(124, 107, 255, 0.06); }
 .holdings-table tbody tr:last-child td { border-bottom: none; }
+.holdings-table tbody tr.holdings-group-row { cursor: default; }
+.holdings-table tbody tr.holdings-group-row:hover { background: transparent; }
+.holdings-group-row th {
+  padding: 15px 12px 7px; border-bottom: 1px solid rgba(124, 107, 255, 0.16);
+  text-align: left;
+}
+.holdings-group-row:first-child th { padding-top: 8px; }
+.holdings-group-label { color: var(--text-2); }
+.holdings-group-count {
+  margin-left: 8px; color: var(--text-3); font-weight: 500;
+  text-transform: none; letter-spacing: 0;
+}
 
 .asset-cell { display: flex; align-items: center; gap: 12px; }
 .asset-dot {
