@@ -33,6 +33,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="set-backup-name"/);
   assert.match(html, /id="set-backup-location"/);
   assert.match(html, /js\/backup\.js/);
+  assert.match(html, /js\/portfolio-math\.js/);
+  assert.doesNotMatch(html, /js\/quant\.js/, 'publieke scriptnamen mogen niet op gangbare contentblockerfilters lijken');
   assert.match(html, /id="theme-quick-toggle"/);
   assert.equal((html.match(/data-theme-choice=/g) || []).length, 3);
   assert.ok(html.indexOf('js/theme.js') < html.indexOf('css/style.css'), 'thema moet vóór de stylesheet worden toegepast om een kleurflits te voorkomen');

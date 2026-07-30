@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createRuntime } from './helpers/runtime.mjs';
 
 test('doelallocatie vergelijkt alleen met expliciete gebruikersdoelen', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`allocationDrift([
     { asset: { id: 'ETF', name: 'ETF' }, value: 600 },
     { asset: { id: 'BTC', name: 'Bitcoin' }, value: 300 },
@@ -19,7 +19,7 @@ test('doelallocatie vergelijkt alleen met expliciete gebruikersdoelen', () => {
 });
 
 test('portefeuillerisico gebruikt huidige gewichten en gezamenlijke waarnemingen', () => {
-  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const q = new Array(HISTORY_DAYS).fill(PRICE_QUALITY.RECONSTRUCTED);
     const a = new Array(HISTORY_DAYS).fill(100), b = new Array(HISTORY_DAYS).fill(80);
@@ -43,7 +43,7 @@ test('portefeuillerisico gebruikt huidige gewichten en gezamenlijke waarnemingen
 });
 
 test('gezamenlijke koerssample sluit doorgetrokken beursweekenden uit', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const stock = new Array(HISTORY_DAYS).fill(100);
     const crypto = new Array(HISTORY_DAYS).fill(100);
@@ -96,7 +96,7 @@ test('gezamenlijke koerssample sluit doorgetrokken beursweekenden uit', () => {
 });
 
 test('frontier blokkeert een te kleine gezamenlijke steekproef en gebruikt daarna marktfrequentie', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const pa = Array.from({ length: HISTORY_DAYS }, (_, i) => 100 * Math.exp(0.0003 * i + 0.01 * Math.sin(i / 9)));
     const pb = Array.from({ length: HISTORY_DAYS }, (_, i) => 80 * Math.exp(0.0002 * i - 0.008 * Math.sin(i / 11)));
@@ -132,7 +132,7 @@ test('frontier blokkeert een te kleine gezamenlijke steekproef en gebruikt daarn
 });
 
 test('wegingen en stress-test nemen cash mee in dezelfde totaalnoemer', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const asset = { id: 'ONE', name: 'One', type: 'ETF' };
     const positions = [{ asset, value: 600, price: 100 }];
@@ -179,7 +179,7 @@ test('alertweging gebruikt totale portefeuille inclusief cash', () => {
 });
 
 test('afgeleide portefeuillefuncties hergebruiken één expliciete ledger', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const prices = new Array(HISTORY_DAYS).fill(100);
     registerAsset({ id: 'LED', name: 'Ledger', type: 'ETF' }, prices, new Array(HISTORY_DAYS).fill(true));

@@ -81,7 +81,7 @@ De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Acce
 | `js/data.js` | Datumgrid, assets, koerskwaliteit, schema-v4-gebeurtenissen, cashledger, kostbasis, reconciliatie en portefeuillewaarden |
 | `js/importer.js` | JSON/CSV-import, backup/restore, atomaire opslag en ingebouwde koersbronnen |
 | `js/ml.js` | Indicatoren, technische strategiescore, optionele walk-forward model-arena en scenariosimulatie |
-| `js/quant.js` | TWR, XIRR/XNPV, correlatie, doelallocatie-afwijking, benchmark en stressscenario's |
+| `js/portfolio-math.js` | TWR, XIRR/XNPV, correlatie, doelallocatie-afwijking, benchmark en stressscenario's |
 | `js/backtest.js` | Transparante technische strategieën, kosten, playback en auto-tune |
 | `js/catalog.js` | Watchlistcatalogus en gevalideerde watch-only assets |
 | `js/dca.js` | DCA-plannen, historische simulatie en lokale termijnboeking |

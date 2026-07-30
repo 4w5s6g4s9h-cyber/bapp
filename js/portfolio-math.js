@@ -1,5 +1,5 @@
 /* ============================================================
-   quant.js — kwantitatieve analyse
+   portfolio-math.js — kwantitatieve analyse
    - Efficient frontier (Markowitz) met herbalanceringsadvies
    - Stress-test scenario's
    - Correlatiematrix

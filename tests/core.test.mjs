@@ -204,7 +204,7 @@ test('brokerreconciliatie vergelijkt aantallen en cash met expliciete tolerantie
 });
 
 test('XIRR volgt de 365-dagenconventie en verwerkt onregelmatige cashflows', () => {
-  const rt = createRuntime(['js/data.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/portfolio-math.js']);
   const result = rt.evaluate(`(() => {
     const microsoftExample = [
       { date: '2008-01-01', amount: -10000 },
@@ -225,7 +225,7 @@ test('XIRR volgt de 365-dagenconventie en verwerkt onregelmatige cashflows', () 
 });
 
 test('model-arena gebruikt meerdere deterministische walk-forward-folds', () => {
-  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/quant.js']);
+  const rt = createRuntime(['js/data.js', 'js/ml.js', 'js/portfolio-math.js']);
   const arena = rt.evaluate(`(() => {
     const prices = Array.from({ length: 500 }, (_, i) => 100 * Math.exp(0.0003 * i + 0.015 * Math.sin(i / 11)));
     return modelArena(prices);
