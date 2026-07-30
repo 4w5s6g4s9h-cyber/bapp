@@ -14,5 +14,8 @@ Uitdraai en huidige portfolio bitvavo:degiro/
 node_modules/
 .pnpm-store/
 dist/
+public/
+.wrangler/
+.next/
 playwright-report/
 test-results/
