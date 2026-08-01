@@ -35,15 +35,32 @@ const serviceWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 assert.match(serviceWorker, new RegExp(`vermogen-v${version}\\b`), 'Service-worker cacheversie loopt achter.');
 assert.doesNotMatch(serviceWorker, new RegExp(`\\?v=(?!${version}\\b)\\d+`), 'Service-worker bevat een afwijkende assetversie.');
 
-const pagesWorkflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
-assert.match(pagesWorkflow, /run:\s*npm run check\b/, 'Pages valideert de app niet vóór publicatie.');
-assert.match(pagesWorkflow, /run:\s*npm run build:public\b/, 'Pages bouwt het publieke allowlist-artifact niet.');
-assert.match(pagesWorkflow, /path:\s*dist\s*$/m, 'Pages uploadt niet uitsluitend dist/.');
-assert.doesNotMatch(pagesWorkflow, /path:\s*[.\/]\s*$/m, 'Pages mag de repository-root niet uploaden.');
-
 const ciWorkflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
 assert.match(ciWorkflow, /^\s{2}test:\s*$/m, 'CI mist de unit-/regressiecheck.');
+assert.match(ciWorkflow, /^\s{2}sites-build:\s*$/m, 'CI mist de reproduceerbare Sites-build.');
 assert.match(ciWorkflow, /^\s{2}browser-e2e:\s*$/m, 'CI mist de cross-browsercheck.');
+assert.match(ciWorkflow, /run:\s*npm run build:sites:artifact\b/, 'CI bouwt en valideert het Sites-artifact niet.');
 assert.match(ciWorkflow, /playwright install --with-deps chromium firefox webkit/, 'CI installeert niet alle ondersteunde browsers.');
 
-console.log(`Publieke build gevalideerd: ${PUBLIC_FILES.length} allowlistbestanden, cache v${version}, geen privépaden.`);
+assert.equal(fs.existsSync(path.join(root, '.github/workflows/pages.yml')), false, 'GitHub Pages mag niet naast de canonieke Sites-deployment actief blijven.');
+
+const worker = fs.readFileSync(path.join(root, 'worker/index.ts'), 'utf8');
+for (const header of [
+  'Content-Security-Policy',
+  'Cross-Origin-Opener-Policy',
+  'Cross-Origin-Resource-Policy',
+  'Permissions-Policy',
+  'Referrer-Policy',
+  'Strict-Transport-Security',
+  'X-Content-Type-Options',
+  'X-Frame-Options',
+  'X-Robots-Tag',
+]) {
+  assert.match(worker, new RegExp(`['\"]${header}['\"]`), `Sites-worker mist beveiligingsheader ${header}.`);
+}
+assert.match(worker, /frame-ancestors 'none'/, 'Sites-CSP blokkeert framing niet.');
+assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/, 'Sites-responses lopen niet aantoonbaar door de headerhardening.');
+assert.match(worker, /url\.pathname\.startsWith\(["']\/tracker\/["']\)[\s\S]*?env\.ASSETS\.fetch\(request\)/, 'Sites serveert de tracker niet rechtstreeks uit het allowlist-artifact.');
+assert.match(worker, /url\.pathname\.endsWith\(["']\/sw\.js["']\)[\s\S]*?Cache-Control["'], ["']no-cache/, 'Sites dwingt hervalidatie van de service worker niet af.');
+
+console.log(`Publieke runtime gevalideerd: ${PUBLIC_FILES.length} allowlistbestanden, cache v${version}, Sites-kwaliteitspoort en geen privépaden.`);

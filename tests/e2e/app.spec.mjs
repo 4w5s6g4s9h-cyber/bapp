@@ -13,14 +13,14 @@ const ALLOWED_PRICE_ORIGINS = new Set([
 // WebKit meldt een onderschepte loopback-providercall soms alsnog generiek als
 // netwerkconsolefout. De requestmonitor blijft de origin afzonderlijk bewaken.
 const EXPECTED_PROVIDER_NOISE = /query1\.finance\.yahoo\.com.*access control|Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Origin http:\/\/127\.0\.0\.1:4175 is not allowed by Access-Control-Allow-Origin|Failed to load resource: Could not connect to the server\./;
-const EXPECTED_WEBKIT_LINUX_LOOPBACK_NOISE = /^Failed to load resource: Could not connect to 127\.0\.0\.1: Connection refused$/;
+const EXPECTED_WEBKIT_LOOPBACK_NOISE = /^(?:Failed to load resource: Could not connect to 127\.0\.0\.1: Connection refused|\/127\.0\.0\.1:8643\/api\/yahoo-chart\?symbol=[A-Z0-9.-]+ due to access control checks\.)$/;
 
 function runtimeMonitor(page) {
   const errors = [];
   const externalRequests = [];
   const browserName = page.context().browser()?.browserType().name();
   const isExpectedProviderNoise = value => EXPECTED_PROVIDER_NOISE.test(value)
-    || (browserName === 'webkit' && EXPECTED_WEBKIT_LINUX_LOOPBACK_NOISE.test(value));
+    || (browserName === 'webkit' && EXPECTED_WEBKIT_LOOPBACK_NOISE.test(value));
   page.on('pageerror', error => {
     if (!isExpectedProviderNoise(error.message)) errors.push(error.message);
   });
@@ -493,7 +493,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v32');
+  expect(cacheNames).toContain('vermogen-v33');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

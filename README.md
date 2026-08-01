@@ -1,10 +1,14 @@
-# Vermogen — lokale beleggingstracker
+# Vermogen — private beleggingstracker
 
-Vermogen is een statische browserapp voor het importeren en analyseren van een eigen portefeuille. Er is geen applicatiebackend, account of cloudsynchronisatie. Portfoliodata staat in `localStorage`; de ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
+Vermogen is een lokale browserapp voor het importeren en analyseren van een eigen portefeuille. De officiële app draait privé op [Codex Sites](https://vermogen-tracker.stephan3007.chatgpt.site); de hosting bewaakt de toegang, maar de tracker zelf heeft geen account, applicatiedatabase of cloudsynchronisatie. Portfoliodata blijft in `localStorage` van deze ene origin. De ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
 
 > Historische analyse en scenarioverkenning, geen beleggingsadvies. Gereconstrueerde koersen worden alleen voor visualisatie gebruikt; iedere analyse heeft een eigen minimum aan werkelijk waargenomen koersen.
 
-## Starten
+## Gebruiken en lokaal starten
+
+Gebruik voor de normale portefeuille de [canonieke Sites-app](https://vermogen-tracker.stephan3007.chatgpt.site). Een eerdere GitHub Pages-versie en een lokale versie hebben ieder afzonderlijke browseropslag; gegevens verschijnen daar niet automatisch. Exporteer of download daarom altijd eerst de actuele JSON-back-up voordat je van adres of browserprofiel wisselt.
+
+Voor lokale ontwikkeling:
 
 ```bash
 python3 -m http.server 8642
@@ -14,14 +18,14 @@ Open daarna `http://localhost:8642`. Een HTTP-server is nodig voor betrouwbaar P
 
 Bij rechtstreeks openen via `file://` kan aanvullend de lokale koersbrug worden gestart met `npm run prices:local`. Die luistert uitsluitend op `127.0.0.1:8643`, ontvangt alleen een gevalideerde ticker en haalt Yahoo-data server-side op, met Nasdaq als fallback voor Amerikaanse noteringen; hierdoor is geen browserproxy of extra API-sleutel nodig.
 
-Voor ontwikkeling en controle is Node.js 20 of nieuwer nodig:
+Voor ontwikkeling en controle is Node.js 22.13 of nieuwer nodig:
 
 ```bash
 npm ci
 npm run check
 ```
 
-De runtime-app zelf heeft geen npm-dependencies. De enige ontwikkeldependency is Playwright voor echte browsertests; de publicatiestap kopieert uitsluitend de goedgekeurde statische runtimebestanden.
+De tracker die onder `/tracker/` wordt geladen blijft gewone dependencyvrije HTML, CSS en JavaScript. De Sites-bouw- en serverlaag gebruikt daarnaast vastgepinde Next-, React-, vinext-, Vite- en Cloudflare-pakketten. De publicatiestap kopieert de tracker uitsluitend vanuit de expliciete allowlist en valideert daarna ook de gegenereerde Sites-serverbundel.
 
 ## Belangrijkste functies
 
@@ -55,7 +59,7 @@ Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze c
 
 Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 
-`localStorage` is niet versleuteld en wordt gedeeld door pagina's op dezelfde origin. Gebruik de app daarom op een vertrouwd apparaat en host haar bij voorkeur op een eigen origin. Backupbestanden bevatten financiële data en horen niet in Git of gedeelde opslag.
+`localStorage` is niet versleuteld en wordt gedeeld door pagina's op dezelfde origin. De private Sites-toegang voorkomt niet dat iemand met toegang tot het apparaat of browserprofiel de lokale data kan lezen. Gebruik de app daarom op een vertrouwd apparaat. Backupbestanden bevatten financiële data en horen niet in Git of gedeelde opslag. Sites, localhost en `file://` zijn verschillende origins en delen hun lokale portefeuille niet.
 
 De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Access API. De gebruiker kiest het bestand zelf en moet na het vervallen van browserrechten opnieuw schrijftoegang geven. Firefox en andere browsers zonder deze API bieden een expliciet te activeren alternatief: na iedere afgeronde wijziging wordt dezelfde canonieke JSON-payload afzonderlijk in IndexedDB opgeslagen en kan de laatste herstelkopie worden gedownload. Een browsersnapshot is geen extern bestand en verdwijnt wanneer alle websitedata wordt gewist; download daarom periodiek een kopie. Zowel het gekoppelde financiële bestand als de browsersnapshot is onversleuteld.
 
@@ -81,7 +85,7 @@ De gekoppelde automatische back-up gebruikt waar beschikbaar de File System Acce
 | `js/data.js` | Datumgrid, assets, koerskwaliteit, schema-v4-gebeurtenissen, cashledger, kostbasis, reconciliatie en portefeuillewaarden |
 | `js/importer.js` | JSON/CSV-import, backup/restore, atomaire opslag en ingebouwde koersbronnen |
 | `js/ml.js` | Indicatoren, technische strategiescore, optionele walk-forward model-arena en scenariosimulatie |
-| `js/quant.js` | TWR, XIRR/XNPV, correlatie, doelallocatie-afwijking, benchmark en stressscenario's |
+| `js/portfolio-math.js` | TWR, XIRR/XNPV, correlatie, doelallocatie-afwijking, benchmark en stressscenario's |
 | `js/backtest.js` | Transparante technische strategieën, kosten, playback en auto-tune |
 | `js/catalog.js` | Watchlistcatalogus en gevalideerde watch-only assets |
 | `js/dca.js` | DCA-plannen, historische simulatie en lokale termijnboeking |
@@ -95,7 +99,7 @@ De scripts zijn klassieke browserscripts en delen bewust één globale runtime. 
 
 ## Testen en deployment
 
-`npm run check` voert 68 unit-/regressietests en de publieke-buildcontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload inclusief doelallocatie, veilige DCA-migratie, datumvaste marktdata, koersactualiteit, toekomstige boekingen, preview zonder mutatie, brokerimports, providerlimieten en de lokale koersbrug, XIRR, feature-specifieke waarnemingsgrenzen, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend publiek bestand, een Pages-publicatie buiten `dist/` of gevolgd privépaddata.
+`npm run check` voert 68 unit-/regressietests en de publieke-runtimecontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload inclusief doelallocatie, veilige DCA-migratie, datumvaste marktdata, koersactualiteit, toekomstige boekingen, preview zonder mutatie, brokerimports, providerlimieten en de lokale koersbrug, XIRR, feature-specifieke waarnemingsgrenzen, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend allowlistbestand, gevolgd privépaddata, een ontbrekende Sites-buildcheck of ontbrekende serverheaders.
 
 Installeer voor een lokale browsermatrix één keer de browsers en draai daarna alle gebruikersflows:
 
@@ -106,8 +110,15 @@ npm run test:e2e
 
 De elf logische Playwright-scenario's testen de lege staat, niet-schrijvende importpreview, toetsenbordmodals, themakeuze en persistentie, beide automatische back-uproutes, de expliciete lokale Firefox-route, herstelkopiedownload en -identiteit, broker-CSV-begeleiding, de Analyse-subnavigatie en uitleg, leesbare ledgertekorten, de open DCA-assetzoeker, optionele positiegroepering, neutrale reconciliatie, backuprestore van schema 2/3/4, analyseweergave, afwezigheid van ongewenste externe requests en een service-workerupdate. De browserspecifieke checks draaien alleen in hun doelbrowser; over de drie browserprojecten zijn daardoor 27 tests actief en zes bewust overgeslagen.
 
-GitHub Actions voert bij iedere pull request en push twee afzonderlijke checks uit: `test` en `browser-e2e`. `main` vereist beide checks, een actuele branch en opgeloste reviewgesprekken; force-push en verwijderen zijn uitgeschakeld. De Pages-workflow valideert opnieuw, maakt met `npm run build:public` een fail-closed artifact van 17 expliciet goedgekeurde runtimebestanden en publiceert uitsluitend `dist/`.
+GitHub Actions voert bij iedere pull request en push drie afzonderlijke controles uit: `test`, `sites-build` en `browser-e2e`. De Sites-build maakt een schoon artifact, kopieert exact 17 goedgekeurde trackerbestanden naar `/tracker/`, controleert het serverentrypoint en de hostingmetadata en bewaart het artifact tijdelijk voor diagnose. `npm run build:sites` voert lokaal eerst alle snelle controles uit en bouwt daarna hetzelfde artifact.
 
-De live app staat op [4w5s6g4s9h-cyber.github.io/bapp](https://4w5s6g4s9h-cyber.github.io/bapp/). GitHub Pages kan geen projectspecifieke securityheaders configureren; eigen hosting blijft nodig voor volledige headerhardening.
+De canonieke live app staat privé op [vermogen-tracker.stephan3007.chatgpt.site](https://vermogen-tracker.stephan3007.chatgpt.site). De Sites-worker zet CSP inclusief `frame-ancestors`, anti-framing, `nosniff`, een strikt referrerbeleid, een beperkend permissionsbeleid en `noindex` als echte HTTP-headers. De oude Pages-workflow is verwijderd en die origin wordt niet meer als ondersteunde productieomgeving bijgewerkt.
 
-Zie [docs/PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md) voor de kritische beoordeling, uitgevoerde verbeteringen en resterende risico's.
+| Gebruiksvorm | Status | Toegang | Opslag | Lokale koersbrug |
+|---|---|---|---|---|
+| Codex Sites | Canoniek | Privé via hosting | Eigen Sites-`localStorage` | Nee |
+| `http://localhost:8642` | Ontwikkeling/herstel | Alleen lokaal netwerkproces | Eigen localhost-`localStorage` | Ja |
+| `file://` | Beperkte noodroute | Lokaal bestand | Eigen file-originopslag | Ja; service worker niet beschikbaar |
+| GitHub Pages | Legacy | Niet meer ondersteund | Afzonderlijke oude origin | Nee |
+
+Zie [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) voor de release-, controle- en rollbackprocedure en [docs/PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md) voor de kritische beoordeling en resterende risico's.

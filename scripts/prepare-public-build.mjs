@@ -15,7 +15,7 @@ export const PUBLIC_FILES = Object.freeze([
   'js/data.js',
   'js/ml.js',
   'js/charts.js',
-  'js/quant.js',
+  'js/portfolio-math.js',
   'js/backtest.js',
   'js/catalog.js',
   'js/dca.js',
