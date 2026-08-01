@@ -90,4 +90,11 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
   assert.match(worker, /env\.ASSETS\.fetch\(request\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
+
+  const home = fs.readFileSync(path.join(ROOT, 'app/page.tsx'), 'utf8');
+  const viteConfig = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert.match(home, /redirect\(["']\/tracker\/["']\)/);
+  assert.doesNotMatch(home, /tracker\/index\.html/);
+  assert.match(viteConfig, /binding:\s*["']ASSETS["']/);
+  assert.match(viteConfig, /run_worker_first:\s*true/);
 });
