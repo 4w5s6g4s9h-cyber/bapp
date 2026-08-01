@@ -488,6 +488,12 @@ test('mobiele lay-out gebruikt de volle breedte, een ondernavigatie en bereikbar
   expect(layout.bodyWidth).toBe(layout.viewportWidth);
   expect(layout.horizontalOverflow).toBe(false);
 
+  await page.locator('#btn-new-tx').click();
+  await expect(page.locator('#tx-modal')).toHaveClass(/open/);
+  await expect.poll(() => page.locator('#tx-modal .modal').evaluate(element =>
+    Math.round(window.innerHeight - element.getBoundingClientRect().bottom))).toBe(0);
+  await page.keyboard.press('Escape');
+
   await page.locator('[data-view="settings"]').click();
   await expect(page.locator('#view-settings')).toHaveClass(/active/);
   await expect(page.locator('[data-view="settings"]')).toBeInViewport();

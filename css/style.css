@@ -994,6 +994,7 @@ th.sortable.sorted-desc::after { content: ' ▼'; font-size: 8px; color: var(--a
   .settings-actions .btn, .backup-actions .btn { width: 100%; min-height: 44px; }
 
   .modal-backdrop { padding-top: max(12px, env(safe-area-inset-top)); align-items: end; }
+  .modal-backdrop .modal { align-self: end; }
   .modal {
     width: 100%; max-width: none; max-height: 96dvh;
     padding: 22px 16px calc(20px + env(safe-area-inset-bottom));
