@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PUBLIC_FILES } from './prepare-public-build.mjs';
+import { SECURITY_HEADERS } from './sites-security-headers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -45,22 +46,14 @@ assert.match(ciWorkflow, /playwright install --with-deps chromium firefox webkit
 assert.equal(fs.existsSync(path.join(root, '.github/workflows/pages.yml')), false, 'GitHub Pages mag niet naast de canonieke Sites-deployment actief blijven.');
 
 const worker = fs.readFileSync(path.join(root, 'worker/index.ts'), 'utf8');
+const securityConfig = fs.readFileSync(path.join(root, 'scripts/sites-security-headers.mjs'), 'utf8');
 const home = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
 const viteConfig = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
-for (const header of [
-  'Content-Security-Policy',
-  'Cross-Origin-Opener-Policy',
-  'Cross-Origin-Resource-Policy',
-  'Permissions-Policy',
-  'Referrer-Policy',
-  'Strict-Transport-Security',
-  'X-Content-Type-Options',
-  'X-Frame-Options',
-  'X-Robots-Tag',
-]) {
-  assert.match(worker, new RegExp(`['\"]${header}['\"]`), `Sites-worker mist beveiligingsheader ${header}.`);
+for (const header of Object.keys(SECURITY_HEADERS)) {
+  assert.match(securityConfig, new RegExp(`['\"]${header}['\"]`), `Gedeelde Sites-configuratie mist beveiligingsheader ${header}.`);
 }
-assert.match(worker, /frame-ancestors 'none'/, 'Sites-CSP blokkeert framing niet.');
+assert.match(securityConfig, /frame-ancestors 'none'/, 'Sites-CSP blokkeert framing niet.');
+assert.match(worker, /sites-security-headers\.mjs/, 'Sites-worker gebruikt niet de gedeelde beveiligingsheaders.');
 assert.match(worker, /url\.pathname === ["']\/["'][\s\S]*?Response\.redirect\(new URL\(["']\/tracker\/["']/, 'Sites-root verwijst niet naar de canonieke trackerdirectory.');
 assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.html["']/, 'Sites mag niet naar index.html verwijzen; het assetplatform normaliseert dat terug naar de directory.');
 assert.match(home, /redirect\(["']\/tracker\/["']\)/, 'De Sites-shell verwijst niet naar de canonieke trackerdirectory.');

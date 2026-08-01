@@ -112,7 +112,7 @@ De elf logische Playwright-scenario's testen de lege staat, niet-schrijvende imp
 
 GitHub Actions voert bij iedere pull request en push drie afzonderlijke controles uit: `test`, `sites-build` en `browser-e2e`. De Sites-build maakt een schoon artifact, kopieert exact 17 goedgekeurde trackerbestanden naar `/tracker/`, controleert het serverentrypoint en de hostingmetadata en bewaart het artifact tijdelijk voor diagnose. `npm run build:sites` voert lokaal eerst alle snelle controles uit en bouwt daarna hetzelfde artifact.
 
-De canonieke live app staat privé op [vermogen-tracker.stephan3007.chatgpt.site](https://vermogen-tracker.stephan3007.chatgpt.site). De Sites-worker zet CSP inclusief `frame-ancestors`, anti-framing, `nosniff`, een strikt referrerbeleid, een beperkend permissionsbeleid en `noindex` als echte HTTP-headers. De oude Pages-workflow is verwijderd en die origin wordt niet meer als ondersteunde productieomgeving bijgewerkt.
+De canonieke live app staat privé op [vermogen-tracker.stephan3007.chatgpt.site](https://vermogen-tracker.stephan3007.chatgpt.site). Eén gedeelde configuratie levert CSP inclusief `frame-ancestors`, anti-framing, `nosniff`, een strikt referrerbeleid, een beperkend permissionsbeleid en `noindex` aan zowel de Sites-worker als de rechtstreeks geserveerde statische assets. De oude Pages-workflow is verwijderd en die origin wordt niet meer als ondersteunde productieomgeving bijgewerkt.
 
 | Gebruiksvorm | Status | Toegang | Opslag | Lokale koersbrug |
 |---|---|---|---|---|

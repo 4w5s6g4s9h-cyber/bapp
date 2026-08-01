@@ -23,7 +23,7 @@ Rechtstreeks publiceren vanuit een niet-gepushte werkmap is niet toegestaan. Tok
 
 ## Beveiligingsgrenzen
 
-De Sites-worker voegt op iedere response projectgestuurde beveiligingsheaders toe:
+Eén projectgestuurde configuratie levert dezelfde beveiligingsheaders via de Sites-worker en via de statische-assetregels. Zo blijven ze ook aanwezig wanneer het hostingplatform een trackerbestand rechtstreeks serveert:
 
 - CSP met een gesloten standaard, expliciete koersproviders en `frame-ancestors 'none'`;
 - `X-Content-Type-Options: nosniff`;

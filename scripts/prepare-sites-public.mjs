@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PUBLIC_FILES } from './prepare-public-build.mjs';
+import { renderStaticHeadersFile } from './sites-security-headers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicRoot = path.join(root, 'public');
@@ -22,10 +23,6 @@ for (const file of PUBLIC_FILES) {
   await fs.copyFile(source, target);
 }
 
-await fs.writeFile(path.join(publicRoot, '_headers'), [
-  '/assets/*',
-  '  Cache-Control: public, max-age=31536000, immutable',
-  '',
-].join('\n'));
+await fs.writeFile(path.join(publicRoot, '_headers'), renderStaticHeadersFile());
 
 console.log(`Sites-assets opgebouwd: ${PUBLIC_FILES.length} goedgekeurde runtimebestanden in public/tracker/.`);
