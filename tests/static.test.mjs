@@ -76,4 +76,16 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   const importer = fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8');
   assert.doesNotMatch(importer, /corsproxy|allorigins|codetabs/i);
   assert.doesNotMatch(importer, /BUILTIN_ALPHA_VANTAGE_KEY/);
+
+  const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
+  assert.match(worker, /Content-Security-Policy/);
+  assert.match(worker, /frame-ancestors 'none'/);
+  assert.match(worker, /X-Content-Type-Options/);
+  assert.match(worker, /Referrer-Policy/);
+  assert.match(worker, /Strict-Transport-Security/);
+  assert.match(worker, /Permissions-Policy/);
+  assert.match(worker, /X-Robots-Tag/);
+  assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
+  assert.match(worker, /env\.ASSETS\.fetch\(request\)/);
+  assert.match(worker, /Cache-Control["'], ["']no-cache/);
 });

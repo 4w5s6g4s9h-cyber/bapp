@@ -22,4 +22,10 @@ for (const file of PUBLIC_FILES) {
   await fs.copyFile(source, target);
 }
 
+await fs.writeFile(path.join(publicRoot, '_headers'), [
+  '/assets/*',
+  '  Cache-Control: public, max-age=31536000, immutable',
+  '',
+].join('\n'));
+
 console.log(`Sites-assets opgebouwd: ${PUBLIC_FILES.length} goedgekeurde runtimebestanden in public/tracker/.`);

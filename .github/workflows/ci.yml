@@ -21,6 +21,24 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  sites-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:sites:artifact
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sites-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   browser-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

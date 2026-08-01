@@ -1,6 +1,6 @@
 # Kritische projectbeoordeling en verbeterplan
 
-Datum: 26 juli 2026
+Datum: 1 augustus 2026
 Scope: app, hoofddoel, aannames, architectuur, code, cybersecurity, functies, tests en deployment.
 
 ## Samenvattend oordeel
@@ -37,6 +37,8 @@ Versie 29 vervangt de algemene 90%-poort door functie-specifieke datacontracten.
 
 Versie 30 herijkt de productvisie rond controleerbare analyse. Koop-/verkooplabels, de 30-daagse neurale projectie, de globale modelstatus, variabele model-DCA en concrete max-Sharpe-orders zijn uit de kern verwijderd. De Analyse-werkruimte bevat Asset, Portefeuille, Planning en Strategie; een walk-forward model-arena is optioneel en standaard verborgen. Planning gebruikt drie vaste, zichtbare scenario-aannames. Portefeuille gebruikt regelgebaseerde controles en een door de gebruiker ingevulde doelallocatie, zonder optimalisatie of ordervoorstel. Legacy variabele DCA-plannen worden fail-closed gepauzeerd tot expliciete omzetting. Doelallocaties gaan mee in de canonieke back-up.
 
+Versie 31 maakt Codex Sites de canonieke, private productieomgeving en herstelt de publicatieketen rond die keuze. De dependencyvrije tracker blijft beperkt tot 17 expliciet toegestane bestanden onder `/tracker/`; de afzonderlijke Sites-wrapper krijgt een reproduceerbare CI-build, een artifactvalidator en projectgestuurde HTTP-securityheaders. GitHub Pages wordt niet langer bijgewerkt. Iedere Sites-versie moet uit een gepushte, geteste commit worden gebouwd en de documentatie waarschuwt expliciet dat browseropslag niet tussen Sites, localhost, `file://` en de oude Pages-origin wordt gedeeld.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:
@@ -52,7 +54,7 @@ Als één van deze aannames niet klopt, moet de gebruiker de uitkomst als onvoll
 
 ## Architectuurbeoordeling
 
-De scheiding in data, import, kwantitatieve analyse, ML, backtest, DCA, alerts, charts en UI is logisch en herkenbaar. De gedeelde globale runtime maakt een dependencyvrije statische deployment mogelijk. Nadelen zijn impliciete afhankelijkheden, lastiger geïsoleerd testen en het risico dat laadvolgorde onderdeel van de architectuur wordt.
+De scheiding in data, import, kwantitatieve analyse, ML, backtest, DCA, alerts, charts en UI is logisch en herkenbaar. De gedeelde globale trackerruntime blijft dependencyvrij; de canonieke Sites-hosting gebruikt een afzonderlijke, vastgepinde Next-/React-/vinext-/Cloudflare-bouw- en serverlaag. Nadelen zijn impliciete afhankelijkheden in de tracker, een groter deploymentoppervlak, lastiger geïsoleerd testen en het risico dat laadvolgorde onderdeel van de architectuur wordt.
 
 De kerngegevensstroom is nu:
 
@@ -119,6 +121,7 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 | P1 | Geen tests of CI | 64 Node-tests, publieke-buildvalidator en afzonderlijke GitHub Actions-checks voor regressie en browser-E2E | Afgerond |
 | P1 | Kritieke gebruikersflows en schemaherstel waren niet in echte browsers getest | Synthetische Playwright-flows voor lege staat, preview zonder mutatie, schema 2/3/4, toetsenbord, analyses, netwerkgrens en service-workerupgrade in Chromium, Firefox en WebKit | Afgerond in versie 21 |
 | P1 | Legacy Pages publiceerde vanuit de repository-root en `main` had geen verplichte kwaliteitsgrens | Fail-closed artifact met 15 expliciete runtimebestanden; Pages uploadt alleen `dist/`; `test` en `browser-e2e` zijn verplichte actuele checks en force-push/verwijderen zijn geblokkeerd | Afgerond in versie 21 |
+| P1 | De eerste Sites-versies liepen buiten CI en werden vanuit nog niet gepushte commits gepubliceerd | Sites is de enige canonieke productieomgeving; exact broncommit, allowlist, serverartifact, HTTP-headers en een eigen CI-build zijn verplicht; Pages wordt uitgefaseerd | Afgerond in versie 31 |
 | P1 | Een gedownloade JSON-back-up bleef niet gekoppeld en Firefox schakelde automatische back-up volledig uit | Eén expliciet gekozen File System Access-handle in Chromium; in Firefox/WebKit een afzonderlijke downloadbare JSON-herstelkopie in IndexedDB; canonieke schema-4-payload, seriële writes en zichtbare status; lokale opslag blijft leidend | Afgerond in versie 25 en cross-browser gemaakt in versie 27 |
 | P1 | Kalenderweekenden verlaagden gemengde aandelen/cryptocorrelaties kunstmatig en voedden de frontier met ongelijke observaties | Correlatie en frontier gebruiken gezamenlijke waargenomen intervallen, minimaal 60 samples en annualisatie op feitelijke observatiefrequentie; UI toont de sample | Afgerond in versie 20 |
 | P1 | Inzichten, wegingalerts en stress gebruikten verschillende noemers en stress negeerde cash | Centrale allocatieberekening inclusief cash; HHI bevat cash als bucket, alerts delen dezelfde noemer en cash blijft ongewijzigd in stress | Afgerond in versie 20 |
@@ -135,13 +138,14 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 
 ## Cybersecurity en privacy
 
-Positief zijn de nul-backendarchitectuur, CSP, zichtbare volledige netwerk-opt-out, afwezigheid van runtime-dependencies, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De publieke-buildvalidator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane runtimebestanden naar een schone artifactmap.
+Positief zijn de local-first architectuur zonder applicatiedatabase, CSP, zichtbare volledige netwerk-opt-out, de dependencyvrije trackerruntime, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De validator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane trackerbestanden naar een schone artifactmap. De private Sites-laag voegt echte HTTP-headers, een reproduceerbare serverbuild en toegangsafscherming toe.
 
 Resterende risico's:
 
 - `localStorage` is niet versleuteld, origin-breed en leesbaar voor iedere succesvolle same-origin scriptinjectie. CSP verkleint dit risico, maar is geen encryptie.
-- Een meta-CSP kan geen betrouwbare `frame-ancestors`-header zetten. Productiehosting hoort CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` en `Permissions-Policy` als HTTP-headers toe te voegen.
-- De app heeft geen authenticatie, autorisatie, auditlog of veilige synchronisatie. Maak haar niet multi-user zonder backend- en threat-modelherontwerp.
+- De Sites-worker zet CSP met `frame-ancestors`, `nosniff`, referrer-, permissions-, opener- en resourcebeleid als HTTP-headers. Dit verkleint de browseraanvalsvlakken maar versleutelt `localStorage` niet.
+- Sites schermt de canonieke URL privé af, maar de tracker zelf heeft geen gebruikersmodel, auditlog of veilige synchronisatie. Maak haar niet multi-user zonder backend- en threat-modelherontwerp.
+- De Sites-wrapper voegt vastgepinde build- en runtimepakketten toe. Lockfile, CI-build en artifactcontrole beperken het risico, maar afhankelijkheden en platformupdates blijven een extra supply-chainoppervlak ten opzichte van de losse tracker.
 - Externe koersdiensten kunnen uitvallen, CORS wijzigen of een verkeerd symbool teruggeven. Valuta wordt gevalideerd, maar tickeridentiteit zonder ISIN/beurs blijft ambigu.
 - De ledger heeft één EUR-cashrekening, geen afzonderlijke valutarekeningen. Een verkeerde handmatige FX-rate blijft een invoerfout die reconciliatie alleen indirect kan blootleggen.
 - Een open browsertab is geen scheduler: timers kunnen worden vertraagd of gepauzeerd en stoppen volledig wanneer de app gesloten is. Gegarandeerde achtergrondverversing vereist een backend of worker.
@@ -166,11 +170,11 @@ Niet opgelost of bewust beperkt:
 
 ## Tests en deployment
 
-De Node-regressiesuite telt na versie 30 68 tests en controleert onder meer de canonieke automatische-backuppayload inclusief doelallocaties, persistente wijzigingssignalen, veilige legacy-DCA-migratie, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies bewaken datumvaste marktdata, het 1/4-daagse actualiteitsvenster en zomer-/wintertijd. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren. Kwantitatieve tests bewaken feature-specifieke waarnemingsgrenzen, gezamenlijke intervallen, doelallocatie-afwijking, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, providerlimieten, de origin-beperkte lokale koersbrug, walk-forward-arena, syntaxis en statische security-/cache-eisen gedekt.
+De Node-regressiesuite telt na versie 31 68 tests en controleert onder meer de canonieke automatische-backuppayload inclusief doelallocaties, persistente wijzigingssignalen, veilige legacy-DCA-migratie, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies bewaken datumvaste marktdata, het 1/4-daagse actualiteitsvenster en zomer-/wintertijd. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren. Kwantitatieve tests bewaken feature-specifieke waarnemingsgrenzen, gezamenlijke intervallen, doelallocatie-afwijking, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, providerlimieten, de origin-beperkte lokale koersbrug, walk-forward-arena, syntaxis, Sites-headers en statische security-/cache-eisen gedekt.
 
-Playwright bevat negen logische gebruikersscenario's. Over Chromium, Firefox en WebKit worden 21 tests uitgevoerd en zijn zes browserspecifieke varianten bewust overgeslagen. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de themakeuze behouden blijft, beide automatische back-uproutes na wijzigingen actuele schema-4-JSON schrijven, de Firefox-route zowel via HTTP als rechtstreeks via `file://` werkt en reload en download doorloopt, en dat Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data correct functioneren.
+Playwright bevat elf logische gebruikersscenario's. Over Chromium, Firefox en WebKit worden 27 tests uitgevoerd en zijn zes browserspecifieke varianten bewust overgeslagen. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de themakeuze behouden blijft, beide automatische back-uproutes na wijzigingen actuele schema-4-JSON schrijven, de Firefox-route zowel via HTTP als rechtstreeks via `file://` werkt en reload en download doorloopt, en dat Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data correct functioneren.
 
-GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicatievalidatie, en `browser-e2e` voor de drie browsers. Branch protection vereist beide checks op de actuele `main`, vereist opgeloste gesprekken en lineaire geschiedenis en verbiedt force-push en verwijderen. De Pages-workflow herhaalt `npm run check`, bouwt daarna een schoon artifact via een expliciete bestandsallowlist en uploadt uitsluitend `dist/`. De live deployment blijft statisch. Productie-securityheaders zijn nog steeds een hostingverantwoordelijkheid; GitHub Pages biedt daar geen projectspecifieke controle over.
+GitHub Actions levert drie gescheiden controles: `test` voor Node en bronvalidatie, `sites-build` voor het reproduceerbare productieartifact en `browser-e2e` voor de drie browsers. De Sites-build kopieert exact dezelfde allowlist naar `/tracker/`, controleert serverentrypoint, hostingmetadata, privépaden en cachebeleid en bewaart het artifact zeven dagen voor diagnose. De Pages-workflow is verwijderd. Productie wordt uitsluitend privé op Sites gepubliceerd vanuit exact de gepushte en gevalideerde commit; de worker voegt de projectgestuurde securityheaders toe.
 
 ## Vervolgplan
 
@@ -178,6 +182,6 @@ GitHub Actions levert twee gescheiden statuschecks: `test` voor Node en publicat
 2. **P1 — fiscale lots en corporate actions:** optionele FIFO/lots, return-of-capital, fusies en spin-offs met expliciete kostbasisregels.
 3. **P2 — multi-currency ledger:** afzonderlijke cashrekeningen en gevalideerde historische FX-bronnen in plaats van één handmatige rate per event.
 4. **P2 — opslagmigratie en modulegrenzen:** IndexedDB met migraties/checksums, optionele versleutelde backup, ES-modules en expliciete provideradapters.
-5. **P2 — productiehardening en herstelproef:** eigen hosting met securityheaders, periodieke live-smokechecks, providercontracttests en een gedocumenteerde backup-/restoreoefening.
+5. **P2 — operationele borging:** periodieke live-smokechecks, providercontracttests, dependency-updates en een terugkerende gedocumenteerde backup-/restoreoefening.
 
-Automatische bestandsbackup, browser-E2E, een fail-closed Pages-artifact, expliciete analysedatacontracten en de verplichte mergegrens zijn nu uitgevoerd. De kern bevat bewust geen automatisch beleggingsadvies meer. De eerstvolgende investering hoort instrumentidentiteit te zijn; dat vermindert het risico op een correcte berekening voor het verkeerde effect meer dan verdere modelverfijning.
+Automatische bestandsbackup, browser-E2E, een fail-closed Sites-artifact, HTTP-securityheaders, expliciete analysedatacontracten en de verplichte mergegrens zijn nu uitgevoerd. De kern bevat bewust geen automatisch beleggingsadvies meer. De eerstvolgende investering hoort instrumentidentiteit te zijn; dat vermindert het risico op een correcte berekening voor het verkeerde effect meer dan verdere modelverfijning.
