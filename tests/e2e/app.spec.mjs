@@ -448,6 +448,58 @@ test('positietabel groepeert optioneel per assettype en onthoudt de keuze', asyn
   monitor.assertClean();
 });
 
+test('mobiele lay-out gebruikt de volle breedte, een ondernavigatie en bereikbare kernacties', async ({ page }) => {
+  const monitor = runtimeMonitor(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  const backup = backupFixture(4);
+  await page.locator('#import-file').setInputFiles({
+    name: 'mobiel-portfolio.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await applyPreviewAndWaitForReload(page);
+
+  await expect(page.locator('.sidebar')).toHaveCSS('position', 'fixed');
+  await expect(page.locator('.nav')).toHaveCSS('flex-direction', 'row');
+  await expect(page.locator('#btn-new-tx')).toBeInViewport();
+  await expect(page.locator('.kpi-hero')).toBeInViewport();
+  await expect(page.locator('[data-view="dashboard"]')).toBeInViewport();
+  await expect(page.locator('[data-view="settings"]')).toBeInViewport();
+
+  const layout = await page.evaluate(() => {
+    const main = document.querySelector('.main').getBoundingClientRect();
+    const nav = document.querySelector('.sidebar').getBoundingClientRect();
+    const body = document.body.getBoundingClientRect();
+    return {
+      mainLeft: Math.round(main.left),
+      mainRight: Math.round(main.right),
+      navBottom: Math.round(nav.bottom),
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      bodyWidth: Math.round(body.width),
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+  expect(layout.mainLeft).toBe(0);
+  expect(layout.mainRight).toBe(layout.viewportWidth);
+  expect(layout.navBottom).toBe(layout.viewportHeight);
+  expect(layout.bodyWidth).toBe(layout.viewportWidth);
+  expect(layout.horizontalOverflow).toBe(false);
+
+  await page.locator('#btn-new-tx').click();
+  await expect(page.locator('#tx-modal')).toHaveClass(/open/);
+  await expect.poll(() => page.locator('#tx-modal .modal').evaluate(element =>
+    Math.round(window.innerHeight - element.getBoundingClientRect().bottom))).toBe(0);
+  await page.keyboard.press('Escape');
+
+  await page.locator('[data-view="settings"]').click();
+  await expect(page.locator('#view-settings')).toHaveClass(/active/);
+  await expect(page.locator('[data-view="settings"]')).toBeInViewport();
+  monitor.assertClean();
+});
+
 for (const schemaVersion of [2, 3, 4]) {
   test(`backup schema ${schemaVersion} doorloopt preview, restore en reload`, async ({ page }) => {
     const monitor = runtimeMonitor(page);
@@ -493,7 +545,7 @@ test('service-workerupdate verwijdert een oude shellcache en bestuurt de herlade
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v33');
+  expect(cacheNames).toContain('vermogen-v34');
   await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
