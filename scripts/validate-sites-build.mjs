@@ -25,6 +25,10 @@ async function listFiles(directory, prefix = '') {
 await fs.access(path.join(distRoot, 'server', 'index.js'));
 await fs.access(path.join(distRoot, '.openai', 'hosting.json'));
 
+const workerConfig = JSON.parse(await fs.readFile(path.join(distRoot, 'server', 'wrangler.json'), 'utf8'));
+assert.equal(workerConfig.assets?.binding, 'ASSETS', 'Sites-build mist de statische ASSETS-binding.');
+assert.equal(workerConfig.assets?.run_worker_first, true, 'Sites-build laat statische responses buiten de beveiligingsworker omgaan.');
+
 const trackerFiles = (await listFiles(trackerRoot)).sort();
 assert.deepEqual(trackerFiles, [...PUBLIC_FILES].sort(), 'Sites tracker-map wijkt af van de publieke runtime-allowlist.');
 
@@ -38,4 +42,4 @@ const hostingSource = JSON.parse(await fs.readFile(path.join(root, '.openai', 'h
 const hostingBuild = JSON.parse(await fs.readFile(path.join(distRoot, '.openai', 'hosting.json'), 'utf8'));
 assert.deepEqual(hostingBuild, hostingSource, 'Sites-build bevat niet de actuele hostingconfiguratie.');
 
-console.log(`Sites-build gevalideerd: ${trackerFiles.length} goedgekeurde trackerbestanden, serverentrypoint en hostingmetadata aanwezig.`);
+console.log(`Sites-build gevalideerd: ${trackerFiles.length} goedgekeurde trackerbestanden, worker-first assets, serverentrypoint en hostingmetadata aanwezig.`);
