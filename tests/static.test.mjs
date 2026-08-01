@@ -78,13 +78,17 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(importer, /BUILTIN_ALPHA_VANTAGE_KEY/);
 
   const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
-  assert.match(worker, /Content-Security-Policy/);
-  assert.match(worker, /frame-ancestors 'none'/);
-  assert.match(worker, /X-Content-Type-Options/);
-  assert.match(worker, /Referrer-Policy/);
-  assert.match(worker, /Strict-Transport-Security/);
-  assert.match(worker, /Permissions-Policy/);
-  assert.match(worker, /X-Robots-Tag/);
+  const securityConfig = fs.readFileSync(path.join(ROOT, 'scripts/sites-security-headers.mjs'), 'utf8');
+  assert.match(securityConfig, /Content-Security-Policy/);
+  assert.match(securityConfig, /frame-ancestors 'none'/);
+  assert.match(securityConfig, /X-Content-Type-Options/);
+  assert.match(securityConfig, /Referrer-Policy/);
+  assert.match(securityConfig, /Strict-Transport-Security/);
+  assert.match(securityConfig, /Permissions-Policy/);
+  assert.match(securityConfig, /X-Robots-Tag/);
+  assert.match(securityConfig, /\/tracker\//);
+  assert.match(securityConfig, /Cache-Control: no-store/);
+  assert.match(worker, /sites-security-headers\.mjs/);
   assert.match(worker, /Response\.redirect\(new URL\(["']\/tracker\/["']/);
   assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.html["']/);
   assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
