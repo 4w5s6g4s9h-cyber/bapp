@@ -46,6 +46,7 @@ assert.match(ciWorkflow, /playwright install --with-deps chromium firefox webkit
 assert.equal(fs.existsSync(path.join(root, '.github/workflows/pages.yml')), false, 'GitHub Pages mag niet naast de canonieke Sites-deployment actief blijven.');
 
 const worker = fs.readFileSync(path.join(root, 'worker/index.ts'), 'utf8');
+const trackerAssets = fs.readFileSync(path.join(root, 'worker/tracker-assets.ts'), 'utf8');
 const securityConfig = fs.readFileSync(path.join(root, 'scripts/sites-security-headers.mjs'), 'utf8');
 const home = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
 const viteConfig = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
@@ -59,9 +60,14 @@ assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.
 assert.match(home, /redirect\(["']\/tracker\/["']\)/, 'De Sites-shell verwijst niet naar de canonieke trackerdirectory.');
 assert.doesNotMatch(home, /tracker\/index\.html/, 'De Sites-shell mag niet naar een door het assetplatform te normaliseren indexbestand verwijzen.');
 assert.match(viteConfig, /binding:\s*["']ASSETS["']/, 'Sites mist de expliciete ASSETS-binding voor worker-first responses.');
+assert.match(viteConfig, /html_handling:\s*["']none["']/, 'Sites kan interne indexbestanden naar een niet-canonieke assetroute omleiden.');
 assert.match(viteConfig, /run_worker_first:\s*true/, 'Sites laat statische trackerresponses buiten de beveiligingsworker omgaan.');
 assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/, 'Sites-responses lopen niet aantoonbaar door de headerhardening.');
-assert.match(worker, /url\.pathname\.startsWith\(["']\/tracker\/["']\)[\s\S]*?env\.ASSETS\.fetch\(request\)/, 'Sites serveert de tracker niet rechtstreeks uit het allowlist-artifact.');
+assert.match(worker, /url\.pathname\.startsWith\(["']\/tracker\/["']\)[\s\S]*?getTrackerAssetResponse\(url\.pathname, request\.method\)/, 'Sites serveert de canonieke trackerroute niet vanuit de beveiligingsworker.');
+const bundledTrackerFiles = [...trackerAssets.matchAll(/from\s+["']\.\.\/([^"']+)\?raw["']/g)].map(match => match[1]).sort();
+assert.deepEqual(bundledTrackerFiles, [...PUBLIC_FILES].sort(), 'Workerbundel wijkt af van de expliciete tracker-allowlist.');
+assert.match(trackerAssets, /method !== ["']GET["'] && method !== ["']HEAD["']/, 'Gebundelde trackerassets beperken HTTP-methodes niet.');
+assert.match(trackerAssets, /TRACKER_ASSETS\[relativePath\]/, 'Gebundelde trackerassets gebruiken geen exacte allowlistlookup.');
 assert.match(worker, /url\.pathname\.endsWith\(["']\/sw\.js["']\)[\s\S]*?Cache-Control["'], ["']no-cache/, 'Sites dwingt hervalidatie van de service worker niet af.');
 
 console.log(`Publieke runtime gevalideerd: ${PUBLIC_FILES.length} allowlistbestanden, cache v${version}, Sites-kwaliteitspoort en geen privépaden.`);

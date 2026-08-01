@@ -25,7 +25,7 @@ npm ci
 npm run check
 ```
 
-De tracker die onder `/tracker/` wordt geladen blijft gewone dependencyvrije HTML, CSS en JavaScript. De Sites-bouw- en serverlaag gebruikt daarnaast vastgepinde Next-, React-, vinext-, Vite- en Cloudflare-pakketten. De publicatiestap kopieert de tracker uitsluitend vanuit de expliciete allowlist en valideert daarna ook de gegenereerde Sites-serverbundel.
+De tracker die onder `/tracker/` wordt geladen blijft gewone dependencyvrije HTML, CSS en JavaScript. De Sites-bouw- en serverlaag gebruikt daarnaast vastgepinde Next-, React-, vinext-, Vite- en Cloudflare-pakketten. De 17 expliciet toegestane trackerbestanden worden als tekst in de securityworker gebundeld, zodat de canonieke `/tracker/`-route nooit buiten de headercontrole om statisch wordt onderschept. Daarna wordt ook de gegenereerde Sites-serverbundel gevalideerd.
 
 ## Belangrijkste functies
 
