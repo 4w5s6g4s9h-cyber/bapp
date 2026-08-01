@@ -25,6 +25,7 @@ export default defineConfig(async () => {
           compatibility_flags: ["nodejs_compat"],
           assets: {
             binding: "ASSETS",
+            html_handling: "none",
             run_worker_first: true,
           },
         },

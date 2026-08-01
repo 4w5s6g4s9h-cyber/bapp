@@ -92,13 +92,19 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /Response\.redirect\(new URL\(["']\/tracker\/["']/);
   assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.html["']/);
   assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
-  assert.match(worker, /env\.ASSETS\.fetch\(request\)/);
+  assert.match(worker, /getTrackerAssetResponse\(url\.pathname, request\.method\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
+
+  const trackerAssets = fs.readFileSync(path.join(ROOT, 'worker/tracker-assets.ts'), 'utf8');
+  assert.equal((trackerAssets.match(/\?raw["']/g) || []).length, 17);
+  assert.match(trackerAssets, /method !== ["']GET["'] && method !== ["']HEAD["']/);
+  assert.match(trackerAssets, /TRACKER_ASSETS\[relativePath\]/);
 
   const home = fs.readFileSync(path.join(ROOT, 'app/page.tsx'), 'utf8');
   const viteConfig = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
   assert.match(home, /redirect\(["']\/tracker\/["']\)/);
   assert.doesNotMatch(home, /tracker\/index\.html/);
   assert.match(viteConfig, /binding:\s*["']ASSETS["']/);
+  assert.match(viteConfig, /html_handling:\s*["']none["']/);
   assert.match(viteConfig, /run_worker_first:\s*true/);
 });

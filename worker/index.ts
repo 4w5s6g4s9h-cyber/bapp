@@ -2,6 +2,7 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { SECURITY_HEADERS } from "../scripts/sites-security-headers.mjs";
+import { getTrackerAssetResponse } from "./tracker-assets";
 
 interface Env {
   ASSETS: Fetcher;
@@ -50,8 +51,8 @@ const worker = {
       return hardenResponse(request, Response.redirect(new URL("/tracker/", request.url), 307));
     }
 
-    if (url.pathname.startsWith("/tracker/") && env?.ASSETS) {
-      return hardenResponse(request, await env.ASSETS.fetch(request));
+    if (url.pathname.startsWith("/tracker/")) {
+      return hardenResponse(request, getTrackerAssetResponse(url.pathname, request.method));
     }
 
     if (url.pathname === "/_vinext/image") {
