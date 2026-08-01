@@ -73,8 +73,8 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/" || url.pathname === "/tracker" || url.pathname === "/tracker/") {
-      return hardenResponse(request, Response.redirect(new URL("/tracker/index.html", request.url), 307));
+    if (url.pathname === "/" || url.pathname === "/tracker") {
+      return hardenResponse(request, Response.redirect(new URL("/tracker/", request.url), 307));
     }
 
     if (url.pathname.startsWith("/tracker/") && env?.ASSETS) {

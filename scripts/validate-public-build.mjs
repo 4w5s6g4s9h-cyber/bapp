@@ -59,6 +59,8 @@ for (const header of [
   assert.match(worker, new RegExp(`['\"]${header}['\"]`), `Sites-worker mist beveiligingsheader ${header}.`);
 }
 assert.match(worker, /frame-ancestors 'none'/, 'Sites-CSP blokkeert framing niet.');
+assert.match(worker, /url\.pathname === ["']\/["'][\s\S]*?Response\.redirect\(new URL\(["']\/tracker\/["']/, 'Sites-root verwijst niet naar de canonieke trackerdirectory.');
+assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.html["']/, 'Sites mag niet naar index.html verwijzen; het assetplatform normaliseert dat terug naar de directory.');
 assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/, 'Sites-responses lopen niet aantoonbaar door de headerhardening.');
 assert.match(worker, /url\.pathname\.startsWith\(["']\/tracker\/["']\)[\s\S]*?env\.ASSETS\.fetch\(request\)/, 'Sites serveert de tracker niet rechtstreeks uit het allowlist-artifact.');
 assert.match(worker, /url\.pathname\.endsWith\(["']\/sw\.js["']\)[\s\S]*?Cache-Control["'], ["']no-cache/, 'Sites dwingt hervalidatie van de service worker niet af.');

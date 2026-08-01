@@ -85,6 +85,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /Strict-Transport-Security/);
   assert.match(worker, /Permissions-Policy/);
   assert.match(worker, /X-Robots-Tag/);
+  assert.match(worker, /Response\.redirect\(new URL\(["']\/tracker\/["']/);
+  assert.doesNotMatch(worker, /Response\.redirect\(new URL\(["']\/tracker\/index\.html["']/);
   assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
   assert.match(worker, /env\.ASSETS\.fetch\(request\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
