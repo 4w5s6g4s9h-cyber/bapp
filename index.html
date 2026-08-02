@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=35"></script>
-<link rel="stylesheet" href="css/style.css?v=35">
+<script src="js/theme.js?v=36"></script>
+<link rel="stylesheet" href="css/style.css?v=36">
 </head>
 <body>
 
@@ -636,7 +636,7 @@
         <p class="refresh-status" id="set-refresh-status" role="status" aria-live="polite">Automatische koersverversing wordt gestart.</p>
         <div class="api-key-setting">
           <p><b>Koersroutes</b></p>
-          <p class="explain">Crypto gebruikt CoinGecko. De canonieke privé-app gebruikt voor aandelen en ETF’s een afgeschermde Alpha Vantage-koppeling; de sleutel staat nooit in de browsercode. Lokaal gebruikt de app bij voorkeur de koersbrug met Yahoo/Nasdaq voor maximaal drie jaar historie. Een persoonlijke Alpha Vantage-sleutel blijft optioneel als lokale override. Vreemde valuta worden via Frankfurter naar EUR omgerekend.</p>
+          <p class="explain">Crypto gebruikt CoinGecko. De canonieke privé-app haalt aandelen en ETF’s automatisch server-side op via Yahoo/Nasdaq, met de afgeschermde Alpha Vantage-koppeling als fallback. Hiervoor hoef je niets in te stellen of handmatig te starten. Lokaal gebruikt de app dezelfde Yahoo/Nasdaq-logica via de koersbrug. Een persoonlijke Alpha Vantage-sleutel blijft alleen beschikbaar als optionele lokale override. Vreemde valuta worden via Frankfurter naar EUR omgerekend.</p>
           <div class="provider-key-row">
             <input type="password" id="set-alpha-key" class="input" autocomplete="off" placeholder="Persoonlijke lokale Alpha Vantage-override (optioneel)">
             <button class="btn btn-ghost" id="set-alpha-save" type="button">Sleutel opslaan</button>
@@ -764,16 +764,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=35"></script>
-<script src="js/ml.js?v=35"></script>
-<script src="js/charts.js?v=35"></script>
-<script src="js/portfolio-math.js?v=35"></script>
-<script src="js/backtest.js?v=35"></script>
-<script src="js/catalog.js?v=35"></script>
-<script src="js/dca.js?v=35"></script>
-<script src="js/importer.js?v=35"></script>
-<script src="js/alerts.js?v=35"></script>
-<script src="js/backup.js?v=35"></script>
-<script src="js/app.js?v=35"></script>
+<script src="js/data.js?v=36"></script>
+<script src="js/ml.js?v=36"></script>
+<script src="js/charts.js?v=36"></script>
+<script src="js/portfolio-math.js?v=36"></script>
+<script src="js/backtest.js?v=36"></script>
+<script src="js/catalog.js?v=36"></script>
+<script src="js/dca.js?v=36"></script>
+<script src="js/importer.js?v=36"></script>
+<script src="js/alerts.js?v=36"></script>
+<script src="js/backup.js?v=36"></script>
+<script src="js/app.js?v=36"></script>
 </body>
 </html>

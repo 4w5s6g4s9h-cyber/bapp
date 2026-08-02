@@ -25,12 +25,12 @@ function normalizedMarketIdentifier(value: string | null): string {
  * Beperkte server-side Alpha Vantage-route. De runtime-secret wordt alleen
  * aan de provider toegevoegd en verschijnt nooit in clientcode of responses.
  */
-export async function handleAlphaVantageRequest(request: Request, env: AlphaVantageEnv): Promise<Response> {
+export async function handleAlphaVantageRequest(request: Request, env?: AlphaVantageEnv): Promise<Response> {
   if (request.method !== "GET") {
     return jsonResponse({ error: "Method Not Allowed" }, 405, { Allow: "GET" });
   }
 
-  const apiKey = String(env.ALPHA_VANTAGE_API_KEY || "").trim();
+  const apiKey = String(env?.ALPHA_VANTAGE_API_KEY || "").trim();
   if (!/^[A-Za-z0-9]{8,64}$/.test(apiKey)) {
     return jsonResponse({ error: "Koersroute is niet geconfigureerd." }, 503);
   }

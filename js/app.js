@@ -2068,7 +2068,7 @@ async function renderLocalBridgeStatus() {
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
     holder.textContent = hostedAlphaVantageProxyEnabled()
-      ? '✅ Beveiligde online koersroute actief voor aandelen en ETF’s.'
+      ? '✅ Automatische online koersroute actief · Yahoo/Nasdaq met Alpha Vantage-fallback.'
       : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
@@ -2134,8 +2134,17 @@ async function runAutomaticPriceRefresh({ reason = 'timer', startup = false } = 
   const cryptoDue = cryptoTargets.length > 0
     && ((startup && !automatic) || (automatic && isPriceRefreshDue(meta.cryptoAttemptAt, CRYPTO_AUTO_REFRESH_MS, now)));
   const hasStockTargets = ASSETS.some(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id]);
-  const stockWindowDue = automatic && hasStockTargets && isPriceRefreshDue(meta.stockAttemptAt, STOCK_AUTO_REFRESH_MS, now);
-  const stockIds = stockWindowDue ? autoStockRefreshIds(now) : [];
+  const stockWindowDue = hasStockTargets
+    && ((startup && !automatic) || (automatic && isPriceRefreshDue(meta.stockAttemptAt, STOCK_AUTO_REFRESH_MS, now)));
+  const stockCandidates = hasStockTargets && (automatic || startup) ? autoStockRefreshIds(now) : [];
+  const liveHistory = loadLiveHistory();
+  const missingStockIds = stockCandidates.filter(id => {
+    const entry = liveHistory[id];
+    return !entry || entry.verified === false || !validRefreshTimestamp(entry.quoteAt);
+  });
+  const missingRetryDue = missingStockIds.length > 0
+    && isPriceRefreshDue(meta.stockAttemptAt, MISSING_STOCK_RETRY_MS, now);
+  const stockIds = stockWindowDue ? stockCandidates : missingRetryDue ? missingStockIds : [];
 
   if (!cryptoDue && !stockIds.length) {
     if (stockWindowDue) savePriceRefreshMeta({ stockAttemptAt: now, completedAt: now });

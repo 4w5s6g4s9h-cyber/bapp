@@ -139,7 +139,7 @@ async function addWatchAsset(entry) {
   } else {
     const candidates = entry.yahoo ? [entry.yahoo] : yahooCandidates(entry.id);
     let got = null;
-    if (localPriceBridgeEnabled()) {
+    if (localPriceBridgeEnabled() || hostedPriceBridgeEnabled()) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
         if (got) { entry.yahoo = sym; break; }

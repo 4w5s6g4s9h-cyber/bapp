@@ -483,7 +483,7 @@ test('nieuwe koersrouter probeert aandelen meteen opnieuw zonder een opt-out te 
   assert.equal(rt.evaluate('autoRefreshEnabled()'), false);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
-  assert.equal(storage.getItem('vermogen_price_routing_v3'), 'enabled');
+  assert.equal(storage.getItem('vermogen_price_routing_v4'), 'enabled');
 });
 
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {
@@ -592,9 +592,11 @@ test('automatische dagkoersen selecteren posities vóór maximaal tien oude asse
   const stockWindow = 24 * 60 * 60 * 1000;
   const liveHistory = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
     const id = 'S' + String(i).padStart(2, '0');
-    return [id, { at: i === 11 ? now - stockWindow / 2 : now - 2 * stockWindow + i * 1000, points: [['2027-01-01', 100]], src: 'yahoo' }];
+    const at = i === 11 ? now - stockWindow / 2 : now - 2 * stockWindow + i * 1000;
+    return [id, { at, quoteAt: at, points: [['2027-01-01', 100]], src: 'yahoo', verified: true }];
   }));
   liveHistory.S01.at = now - 3 * stockWindow;
+  liveHistory.S01.quoteAt = now - 3 * stockWindow;
   const storage = new MemoryStorage({
     vermogen_livehist_v2: JSON.stringify(liveHistory),
     vermogen_transactions_v4: JSON.stringify([
@@ -614,6 +616,50 @@ test('automatische dagkoersen selecteren posities vóór maximaal tien oude asse
   assert.equal(selected[2], 'S00');
   assert.equal(selected.includes('S10'), true);
   assert.equal(selected.includes('S11'), false);
+});
+
+test('automatische aandelenroute negeert een recente opslagdatum als er geen waargenomen bronkoers is', () => {
+  const now = 1_800_000_000_000;
+  const storage = new MemoryStorage({
+    vermogen_livehist_v2: JSON.stringify({
+      MISS: { at: now - 5 * 60 * 1000, points: [['2027-01-01', 100]], src: 'import', verified: false },
+    }),
+    vermogen_transactions_v4: JSON.stringify([
+      { id: 'held-miss', date: '2026-01-01T12:00:00.000Z', type: 'buy', asset: 'MISS', qty: 1, price: 100, external: true },
+    ]),
+  });
+  const rt = createRuntime(FILES, { storage });
+  rt.evaluate(`registerAsset({ id: 'MISS', name: 'Ontbrekende koers', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false))`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(rt.evaluate(`autoStockRefreshIds(${now})`))), ['MISS']);
+});
+
+test('canonieke HTTPS-app haalt Yahoo-koersen via de eigen serverroute op', async () => {
+  const calls = [];
+  const rt = createRuntime(FILES, {
+    fetchImpl: async (url, options) => {
+      const target = String(url);
+      calls.push(target);
+      assert.match(target, /^\/api\/market-chart\?symbol=MSFT$/);
+      assert.equal(options.credentials, 'same-origin');
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ chart: { result: [{
+          timestamp: [1_775_000_000, 1_775_086_400],
+          indicators: { quote: [{ close: [100, 101] }] },
+          meta: { currency: 'USD', shortName: 'Microsoft', regularMarketPrice: 101, regularMarketTime: 1_775_086_400 },
+        }] } }),
+      };
+    },
+  });
+  rt.evaluate(`location.protocol = 'https:'`);
+
+  const result = await rt.evaluate(`fetchYahooChart('MSFT')`);
+
+  assert.equal(calls.length, 1);
+  assert.equal(result.source, 'yahoo');
+  assert.equal(result.points.length, 2);
 });
 
 test('watchlist gebruikt Alpha Vantage wanneer de browser Yahoo blokkeert', async () => {

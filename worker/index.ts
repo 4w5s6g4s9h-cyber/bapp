@@ -3,6 +3,7 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import handler from "vinext/server/app-router-entry";
 import { SECURITY_HEADERS } from "../scripts/sites-security-headers.mjs";
 import { handleAlphaVantageRequest } from "./alpha-vantage";
+import { handleMarketChartRequest } from "./market-chart";
 import { getTrackerAssetResponse } from "./tracker-assets";
 
 interface Env {
@@ -55,6 +56,10 @@ const worker = {
 
     if (url.pathname === "/api/alpha-vantage") {
       return hardenResponse(request, await handleAlphaVantageRequest(request, env));
+    }
+
+    if (url.pathname === "/api/market-chart") {
+      return hardenResponse(request, await handleMarketChartRequest(request));
     }
 
     if (url.pathname.startsWith("/tracker/")) {

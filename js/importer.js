@@ -18,10 +18,11 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v3';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v4';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
+const MISSING_STOCK_RETRY_MS = 60 * 60 * 1000;
 const STOCK_RATE_LIMIT_RETRY_MS = 6 * 60 * 60 * 1000;
 const AUTO_STOCK_BATCH_SIZE = 10;
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
@@ -113,9 +114,9 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 24 activeert ook de lokale koersbrug. Laat bestaande
- * browsers daarom eenmalig meteen opnieuw proberen, zonder een opt-out te
- * overschrijven.
+ * Release 36 activeert de server-side Yahoo/Nasdaq/Alpha-router. Laat
+ * bestaande browsers eenmalig meteen opnieuw proberen, zonder een expliciete
+ * netwerk-opt-out te overschrijven.
  */
 function initializePriceRoutingVersion() {
   try {
@@ -1474,9 +1475,13 @@ function autoStockRefreshIds(now = Date.now(), limit = AUTO_STOCK_BATCH_SIZE) {
   const priority = priorityPriceAssetIds();
   return ASSETS
     .filter(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id])
-    .map(asset => ({ id: asset.id, at: validRefreshTimestamp(store[asset.id]?.at), priority: priority.has(asset.id) }))
-    .filter(item => !item.at || current - item.at >= STOCK_AUTO_REFRESH_MS || item.at > current + 5 * 60 * 1000)
-    .sort((a, b) => Number(b.priority) - Number(a.priority) || a.at - b.at || a.id.localeCompare(b.id))
+    .map(asset => {
+      const entry = store[asset.id];
+      const observedAt = entry?.verified === false ? 0 : validRefreshTimestamp(entry?.quoteAt);
+      return { id: asset.id, observedAt, priority: priority.has(asset.id) };
+    })
+    .filter(item => !item.observedAt || current - item.observedAt >= STOCK_AUTO_REFRESH_MS || item.observedAt > current + 5 * 60 * 1000)
+    .sort((a, b) => Number(b.priority) - Number(a.priority) || a.observedAt - b.observedAt || a.id.localeCompare(b.id))
     .slice(0, max)
     .map(item => item.id);
 }
@@ -1540,6 +1545,10 @@ function alphaVantageApiKey() {
 function hostedAlphaVantageProxyEnabled() {
   if (typeof location === 'undefined') return false;
   return String(location.protocol || '').toLowerCase() === 'https:';
+}
+
+function hostedPriceBridgeEnabled() {
+  return hostedAlphaVantageProxyEnabled();
 }
 
 function alphaVantageRouteAvailable() {
@@ -1657,9 +1666,12 @@ async function fetchYahooChart(symbol) {
   if (!networkConsentEnabled() || typeof symbol !== 'string' || symbol.length > 32) return null;
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d`;
   const bridgeUrl = `${LOCAL_PRICE_BRIDGE_ORIGIN}/api/yahoo-chart?symbol=${encodeURIComponent(symbol)}`;
+  const hostedUrl = `/api/market-chart?symbol=${encodeURIComponent(symbol)}`;
   const data = localPriceBridgeEnabled()
     ? await fetchJSONDirect(bridgeUrl, 18000) || await fetchJSONDirect(url)
-    : await fetchJSONDirect(url);
+    : hostedPriceBridgeEnabled()
+      ? await fetchJSONDirect(hostedUrl, 18000, 'same-origin')
+      : await fetchJSONDirect(url);
   const r = data?.chart?.result?.[0];
   if (!r || !Array.isArray(r.timestamp) || !Array.isArray(r.indicators?.quote?.[0]?.close)) return null;
   const closes = r.indicators.quote[0].close;
@@ -1781,7 +1793,7 @@ async function fetchStockHistory(onProgress, assetIds = null) {
     const candidates = [...new Set(preferred ? [preferred, ...yahooCandidates(a.id)] : yahooCandidates(a.id))];
     let gotSym = preferred || a.id;
     let got = null;
-    if (localPriceBridgeEnabled()) {
+    if (localPriceBridgeEnabled() || hostedPriceBridgeEnabled()) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
         if (got) { gotSym = sym; break; }
