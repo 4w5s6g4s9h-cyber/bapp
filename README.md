@@ -51,12 +51,12 @@ De tracker die onder `/tracker/` wordt geladen blijft gewone dependencyvrije HTM
 De app gebruikt haar koersbronnen standaard automatisch. Via **Instellingen → Koersbronnen en netwerk** kunnen ze volledig worden uitgezet. Alleen assetzoektermen, tickers of externe asset-id's gaan naar deze diensten:
 
 - CoinGecko voor crypto;
-- Yahoo Finance voor aandelen en ETF's;
-- Nasdaq als sleutelvrije serverfallback voor Amerikaanse aandelen;
-- Alpha Vantage via een afgeschermde serverroute op de canonieke privé-app, met een persoonlijke lokaal opgeslagen sleutel als optionele override;
+- Yahoo Finance via een server-side koersbrug voor aandelen en ETF's;
+- Nasdaq als automatische sleutelvrije serverfallback voor Amerikaanse aandelen;
+- Alpha Vantage als automatische afgeschermde serverfallback, met een persoonlijke lokaal opgeslagen sleutel als optionele lokale override;
 - Frankfurter voor conversie naar EUR.
 
-Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Lokaal gebruikt de app voor aandelen en ETF’s bij voorkeur de loopback-koersbrug met Yahoo/Nasdaq; een persoonlijke Alpha Vantage-sleutel blijft optioneel. De canonieke Sites-runtime bewaart de gedeelde providersleutel als secret en accepteert uitsluitend tickerzoekopdrachten en compacte dagreeksen. De clientcode en Git-repository bevatten de sleutel niet.
+Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. De canonieke app gebruikt voor aandelen en ETF’s automatisch een beperkte same-origin serverroute: Yahoo en Nasdaq worden eerst geprobeerd, waarna Alpha Vantage als afgeschermde fallback volgt. Ontbrekende bronkoersen worden bij openen ieder uur opnieuw geprobeerd; betrouwbare aandelenkoersen maximaal dagelijks. Lokaal gebruikt de app dezelfde Yahoo/Nasdaq-logica via de loopback-koersbrug. De Sites-runtime bewaart de gedeelde providersleutel als secret en accepteert uitsluitend gevalideerde tickers, tickerzoekopdrachten en compacte dagreeksen. De clientcode en Git-repository bevatten de sleutel niet.
 
 Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 

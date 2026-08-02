@@ -2068,7 +2068,7 @@ async function renderLocalBridgeStatus() {
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
     holder.textContent = hostedAlphaVantageProxyEnabled()
-      ? '✅ Beveiligde online koersroute actief voor aandelen en ETF’s.'
+      ? '✅ Automatische online koersroute actief · Yahoo/Nasdaq met Alpha Vantage-fallback.'
       : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
@@ -2134,8 +2134,20 @@ async function runAutomaticPriceRefresh({ reason = 'timer', startup = false } = 
   const cryptoDue = cryptoTargets.length > 0
     && ((startup && !automatic) || (automatic && isPriceRefreshDue(meta.cryptoAttemptAt, CRYPTO_AUTO_REFRESH_MS, now)));
   const hasStockTargets = ASSETS.some(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id]);
-  const stockWindowDue = automatic && hasStockTargets && isPriceRefreshDue(meta.stockAttemptAt, STOCK_AUTO_REFRESH_MS, now);
-  const stockIds = stockWindowDue ? autoStockRefreshIds(now) : [];
+  const stockRateLimited = meta.stockRetryAfter > now;
+  const stockWindowDue = hasStockTargets
+    && !stockRateLimited
+    && ((startup && !automatic) || (automatic && isPriceRefreshDue(meta.stockAttemptAt, STOCK_AUTO_REFRESH_MS, now)));
+  const stockCandidates = hasStockTargets && (automatic || startup) ? autoStockRefreshIds(now) : [];
+  const liveHistory = loadLiveHistory();
+  const missingStockIds = stockCandidates.filter(id => {
+    const entry = liveHistory[id];
+    return !entry || entry.verified === false || !validRefreshTimestamp(entry.quoteAt);
+  });
+  const missingRetryDue = missingStockIds.length > 0
+    && !stockRateLimited
+    && isPriceRefreshDue(meta.stockAttemptAt, MISSING_STOCK_RETRY_MS, now);
+  const stockIds = stockWindowDue ? stockCandidates : missingRetryDue ? missingStockIds : [];
 
   if (!cryptoDue && !stockIds.length) {
     if (stockWindowDue) savePriceRefreshMeta({ stockAttemptAt: now, completedAt: now });
@@ -2155,6 +2167,7 @@ async function runAutomaticPriceRefresh({ reason = 'timer', startup = false } = 
   const errors = [];
   let cryptoSuccessAt = meta.cryptoSuccessAt;
   let stockSuccessAt = meta.stockSuccessAt;
+  let stockRetryAfter = meta.stockRetryAfter;
   try {
     if (cryptoDue) {
       const cryptoUpdated = await fetchLivePrices();
@@ -2174,12 +2187,13 @@ async function runAutomaticPriceRefresh({ reason = 'timer', startup = false } = 
       const stockError = stockRefreshFailureMessage(stockResult);
       if (stockError) errors.push(stockError);
       if (stockResult.rateLimited && stockResult.failed?.length) {
-        savePriceRefreshMeta({ stockAttemptAt: stockRateLimitRetryAttemptAt() });
-      }
+        stockRetryAfter = stockRateLimitRetryAfter();
+      } else stockRetryAfter = 0;
     }
     savePriceRefreshMeta({
       cryptoSuccessAt,
       stockSuccessAt,
+      stockRetryAfter,
       completedAt: Date.now(),
       lastError: errors.join(' '),
     });
@@ -2513,7 +2527,7 @@ $('#set-fetch-hist').addEventListener('click', async () => {
     savePriceRefreshMeta({
       ...(cryptoRes.updated?.length ? { cryptoSuccessAt: finishedAt } : {}),
       ...(stockRes.updated?.length ? { stockSuccessAt: finishedAt } : {}),
-      ...(stockRes.rateLimited && failed.length ? { stockAttemptAt: stockRateLimitRetryAttemptAt(finishedAt) } : {}),
+      stockRetryAfter: stockRes.rateLimited && failed.length ? stockRateLimitRetryAfter(finishedAt) : 0,
       completedAt: finishedAt,
       lastError: stockError,
     });
