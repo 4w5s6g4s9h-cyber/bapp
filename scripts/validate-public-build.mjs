@@ -35,6 +35,8 @@ const version = versions[0];
 const serviceWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 assert.match(serviceWorker, new RegExp(`vermogen-v${version}\\b`), 'Service-worker cacheversie loopt achter.');
 assert.doesNotMatch(serviceWorker, new RegExp(`\\?v=(?!${version}\\b)\\d+`), 'Service-worker bevat een afwijkende assetversie.');
+const appScript = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+assert.match(appScript, /serviceWorker\.addEventListener\(['"]controllerchange['"]/, 'Een geopende tab neemt een nieuwe service-worker nog niet automatisch over.');
 
 const ciWorkflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
 assert.match(ciWorkflow, /^\s{2}test:\s*$/m, 'CI mist de unit-/regressiecheck.');
