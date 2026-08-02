@@ -1,21 +1,21 @@
 /* Service worker — network-first met cache-fallback (offline-support) */
-const CACHE = 'vermogen-v36';
+const CACHE = 'vermogen-v37';
 const ASSETS = [
   '.',
   'index.html',
-  'css/style.css?v=36',
-  'js/theme.js?v=36',
-  'js/data.js?v=36',
-  'js/ml.js?v=36',
-  'js/charts.js?v=36',
-  'js/portfolio-math.js?v=36',
-  'js/backtest.js?v=36',
-  'js/catalog.js?v=36',
-  'js/dca.js?v=36',
-  'js/importer.js?v=36',
-  'js/alerts.js?v=36',
-  'js/backup.js?v=36',
-  'js/app.js?v=36',
+  'css/style.css?v=37',
+  'js/theme.js?v=37',
+  'js/data.js?v=37',
+  'js/ml.js?v=37',
+  'js/charts.js?v=37',
+  'js/portfolio-math.js?v=37',
+  'js/backtest.js?v=37',
+  'js/catalog.js?v=37',
+  'js/dca.js?v=37',
+  'js/importer.js?v=37',
+  'js/alerts.js?v=37',
+  'js/backup.js?v=37',
+  'js/app.js?v=37',
   'manifest.webmanifest',
   'icon.svg',
 ];
@@ -25,11 +25,23 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const previousAppCacheExists = keys.some(key => key.startsWith('vermogen-v') && key !== CACHE);
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+
+    // Alleen bij een echte upgrade: bestaande tabs draaien anders door met de
+    // oude JavaScript-versie. De nieuwe worker kan ook v36-tabs rechtstreeks
+    // herladen; code die pas in v37 staat kan dat per definitie nog niet.
+    if (!previousAppCacheExists) return;
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    await Promise.all(windows.map(client => {
+      const updateUrl = new URL(client.url);
+      updateUrl.searchParams.set('__app_update', CACHE);
+      return client.navigate(updateUrl.href).catch(() => null);
+    }));
+  })());
 });
 
 self.addEventListener('fetch', (e) => {

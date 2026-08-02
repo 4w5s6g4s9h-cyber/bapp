@@ -10,6 +10,16 @@ const HOLDINGS_GROUPS = [
   { key: 'Overig', label: 'Overig' },
 ];
 
+// De service-worker gebruikt deze tijdelijke parameter uitsluitend om een
+// reeds geopende tab bij een release aantoonbaar opnieuw te navigeren.
+try {
+  const updateUrl = new URL(window.location.href);
+  if (updateUrl.searchParams.has('__app_update')) {
+    updateUrl.searchParams.delete('__app_update');
+    window.history.replaceState(window.history.state, '', `${updateUrl.pathname}${updateUrl.search}${updateUrl.hash}`);
+  }
+} catch (error) { /* ongeldige of beperkte URL-context: app kan gewoon door */ }
+
 const state = {
   txs: loadTransactions(),
   range: { start: HISTORY_DAYS - 182, end: HISTORY_DAYS - 1 },
