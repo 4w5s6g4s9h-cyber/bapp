@@ -1,5 +1,5 @@
 const MAX_PROVIDER_RESPONSE_BYTES = 5 * 1024 * 1024;
-const PROVIDER_TIMEOUT_MS = 15_000;
+const PROVIDER_TIMEOUT_MS = 8_000;
 const PROVIDER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/136 Safari/537.36";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -33,17 +33,18 @@ async function fetchWithTimeout(url: URL, headers: HeadersInit): Promise<Respons
 }
 
 async function fetchYahooChart(symbol: string): Promise<unknown | null> {
-  for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
+  const attempts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"].map(async host => {
     const url = new URL(`https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}`);
     url.searchParams.set("range", "3y");
     url.searchParams.set("interval", "1d");
     const response = await fetchWithTimeout(url, { Accept: "application/json", "User-Agent": PROVIDER_USER_AGENT });
-    if (!response?.ok) continue;
+    if (!response?.ok) return null;
     const payload = await responseJSON(response);
     const result = (payload as { chart?: { result?: unknown[] } } | null)?.chart?.result;
-    if (Array.isArray(result) && result.length) return payload;
-  }
-  return null;
+    return Array.isArray(result) && result.length ? payload : null;
+  });
+  const results = await Promise.all(attempts);
+  return results.find(result => result !== null) || null;
 }
 
 function isoDate(date: Date): string {
@@ -109,9 +110,8 @@ export async function handleMarketChartRequest(request: Request): Promise<Respon
   if (request.method !== "GET") return jsonResponse({ error: "Method Not Allowed" }, 405);
   const symbol = normalizedSymbol(new URL(request.url).searchParams.get("symbol"));
   if (!symbol) return jsonResponse({ error: "Ongeldig koersticker." }, 400);
-  const yahoo = await fetchYahooChart(symbol);
+  const [yahoo, nasdaq] = await Promise.all([fetchYahooChart(symbol), fetchNasdaqChart(symbol)]);
   if (yahoo) return jsonResponse(yahoo);
-  const nasdaq = await fetchNasdaqChart(symbol);
   if (nasdaq) return jsonResponse(nasdaq);
   return jsonResponse({ error: "Koersproviders tijdelijk niet beschikbaar." }, 502);
 }

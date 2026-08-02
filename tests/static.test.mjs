@@ -111,6 +111,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(marketRoute, /query1\.finance\.yahoo\.com/);
   assert.match(marketRoute, /query2\.finance\.yahoo\.com/);
   assert.match(marketRoute, /api\.nasdaq\.com/);
+  assert.match(marketRoute, /Promise\.all/);
   assert.match(marketRoute, /Cache-Control["']:\s*["']no-store/);
 
   const trackerAssets = fs.readFileSync(path.join(ROOT, 'worker/tracker-assets.ts'), 'utf8');

@@ -445,13 +445,16 @@ test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging'
 
   const result = await rt.evaluate(`fetchStockHistory(null, ['ONE', 'TWO'])`);
   const now = 1_800_000_000_000;
-  const retryAt = rt.evaluate(`stockRateLimitRetryAttemptAt(${now})`);
+  const retryAfter = rt.evaluate(`stockRateLimitRetryAfter(${now})`);
 
   assert.equal(result.rateLimited, true);
   assert.deepEqual(JSON.parse(JSON.stringify(result.failed)), ['ONE', 'TWO']);
   assert.equal(alphaCalls, 1);
-  assert.equal(rt.evaluate(`isPriceRefreshDue(${retryAt}, STOCK_AUTO_REFRESH_MS, ${now} + STOCK_RATE_LIMIT_RETRY_MS - 1)`), false);
-  assert.equal(rt.evaluate(`isPriceRefreshDue(${retryAt}, STOCK_AUTO_REFRESH_MS, ${now} + STOCK_RATE_LIMIT_RETRY_MS)`), true);
+  assert.equal(retryAfter, now + 6 * 60 * 60 * 1000);
+  rt.evaluate(`savePriceRefreshMeta({ stockRetryAfter: ${retryAfter} })`);
+  assert.equal(rt.evaluate(`loadPriceRefreshMeta().stockRetryAfter`), retryAfter);
+  assert.equal(retryAfter > now + 6 * 60 * 60 * 1000 - 1, true);
+  assert.equal(retryAfter > now + 6 * 60 * 60 * 1000, false);
 });
 
 test('automatisch verversen staat standaard aan, blijft uitschakelbaar en heeft vaste vensters', () => {

@@ -125,6 +125,7 @@ function initializePriceRoutingVersion() {
     try { meta = JSON.parse(localStorage.getItem(PRICE_REFRESH_META_KEY)) || {}; }
     catch (error) { meta = {}; }
     meta.stockAttemptAt = 0;
+    meta.stockRetryAfter = 0;
     meta.lastError = '';
     localStorage.setItem(PRICE_REFRESH_META_KEY, JSON.stringify(meta));
     localStorage.setItem(PRICE_ROUTING_VERSION_KEY, 'enabled');
@@ -150,6 +151,7 @@ function loadPriceRefreshMeta() {
     cryptoSuccessAt: validRefreshTimestamp(raw.cryptoSuccessAt),
     stockAttemptAt: validRefreshTimestamp(raw.stockAttemptAt),
     stockSuccessAt: validRefreshTimestamp(raw.stockSuccessAt),
+    stockRetryAfter: validRefreshTimestamp(raw.stockRetryAfter),
     completedAt: validRefreshTimestamp(raw.completedAt),
     lastError: cleanDisplayText(raw.lastError || '', 160),
   };
@@ -162,7 +164,7 @@ function savePriceRefreshMeta(patch) {
     ...patch,
     lastError: cleanDisplayText(patch?.lastError ?? current.lastError, 160),
   };
-  for (const key of ['cryptoAttemptAt', 'cryptoSuccessAt', 'stockAttemptAt', 'stockSuccessAt', 'completedAt']) {
+  for (const key of ['cryptoAttemptAt', 'cryptoSuccessAt', 'stockAttemptAt', 'stockSuccessAt', 'stockRetryAfter', 'completedAt']) {
     next[key] = validRefreshTimestamp(next[key]);
   }
   localStorage.setItem(PRICE_REFRESH_META_KEY, JSON.stringify(next));
@@ -176,9 +178,9 @@ function isPriceRefreshDue(lastAttemptAt, intervalMs, now = Date.now()) {
   return current - last >= intervalMs;
 }
 
-function stockRateLimitRetryAttemptAt(now = Date.now()) {
+function stockRateLimitRetryAfter(now = Date.now()) {
   const current = validRefreshTimestamp(now) || Date.now();
-  return Math.max(1, current - (STOCK_AUTO_REFRESH_MS - STOCK_RATE_LIMIT_RETRY_MS));
+  return current + STOCK_RATE_LIMIT_RETRY_MS;
 }
 
 // ---------- waarde-parsers ----------
