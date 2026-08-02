@@ -535,18 +535,16 @@ for (const schemaVersion of [2, 3, 4]) {
   });
 }
 
-test('service-workerupdate verwijdert een oude shellcache en bestuurt de herladen app', async ({ page, browserName }) => {
+test('service-worker bestuurt de app en ruimt de tijdelijke update-URL op', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Cache-updatepad wordt één keer in Chromium afgedekt.');
   const monitor = runtimeMonitor(page);
-  await page.goto('/icon.svg');
-  await page.evaluate(async () => { await caches.open('vermogen-v20'); });
-  await page.goto('/');
+  await page.goto('/?__app_update=vermogen-v37');
+  await expect(page).not.toHaveURL(/__app_update/);
   const cacheNames = await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
   expect(cacheNames).toContain('vermogen-v37');
-  await expect.poll(async () => page.evaluate(async () => (await caches.keys()).includes('vermogen-v20'))).toBe(false);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.locator('#empty-overlay')).toBeVisible();

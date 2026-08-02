@@ -10,6 +10,16 @@ const HOLDINGS_GROUPS = [
   { key: 'Overig', label: 'Overig' },
 ];
 
+// De service-worker gebruikt deze tijdelijke parameter uitsluitend om een
+// reeds geopende tab bij een release aantoonbaar opnieuw te navigeren.
+try {
+  const updateUrl = new URL(window.location.href);
+  if (updateUrl.searchParams.has('__app_update')) {
+    updateUrl.searchParams.delete('__app_update');
+    window.history.replaceState(window.history.state, '', `${updateUrl.pathname}${updateUrl.search}${updateUrl.hash}`);
+  }
+} catch (error) { /* ongeldige of beperkte URL-context: app kan gewoon door */ }
+
 const state = {
   txs: loadTransactions(),
   range: { start: HISTORY_DAYS - 182, end: HISTORY_DAYS - 1 },
@@ -2266,19 +2276,6 @@ window.addEventListener('online', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  // Een reeds geopende tab moet een nieuwe release ook echt gaan gebruiken.
-  // De nieuwe worker neemt direct over; herlaad daarna precies eenmaal zodat
-  // onder meer koersherstel niet op de oude JavaScript-versie blijft draaien.
-  const wasServiceWorkerControlled = Boolean(navigator.serviceWorker.controller);
-  let reloadingForServiceWorkerUpdate = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // Bij de allereerste installatie is de huidige code al de nieuwste versie;
-    // dan zou herladen alleen een lopende gebruikershandeling onderbreken.
-    if (!wasServiceWorkerControlled) return;
-    if (reloadingForServiceWorkerUpdate) return;
-    reloadingForServiceWorkerUpdate = true;
-    window.location.reload();
-  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 scheduleMarketDayRollover();

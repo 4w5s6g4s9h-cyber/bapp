@@ -25,11 +25,23 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const previousAppCacheExists = keys.some(key => key.startsWith('vermogen-v') && key !== CACHE);
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+
+    // Alleen bij een echte upgrade: bestaande tabs draaien anders door met de
+    // oude JavaScript-versie. De nieuwe worker kan ook v36-tabs rechtstreeks
+    // herladen; code die pas in v37 staat kan dat per definitie nog niet.
+    if (!previousAppCacheExists) return;
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    await Promise.all(windows.map(client => {
+      const updateUrl = new URL(client.url);
+      updateUrl.searchParams.set('__app_update', CACHE);
+      return client.navigate(updateUrl.href).catch(() => null);
+    }));
+  })());
 });
 
 self.addEventListener('fetch', (e) => {
