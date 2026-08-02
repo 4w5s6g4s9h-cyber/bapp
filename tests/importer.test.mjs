@@ -393,11 +393,12 @@ test('Alpha Vantage gebruikt uitsluitend een persoonlijke lokale sleutel', () =>
 test('canonieke HTTPS-app gebruikt de afgeschermde Alpha-route zonder sleutel in de browsercall', async () => {
   const calls = [];
   const rt = createRuntime(FILES, {
-    fetchImpl: async url => {
+    fetchImpl: async (url, options) => {
       const target = String(url);
       calls.push(target);
       assert.match(target, /^\/api\/alpha-vantage\?/);
       assert.doesNotMatch(target, /apikey=/i);
+      assert.equal(options.credentials, 'same-origin');
       return {
         ok: true,
         headers: { get: () => 'application/json' },

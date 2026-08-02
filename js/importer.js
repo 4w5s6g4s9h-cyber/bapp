@@ -1552,7 +1552,7 @@ async function fetchAlphaVantageJSON(params) {
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
     .join('&');
   if (key) return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(key)}`, 12000);
-  if (hostedAlphaVantageProxyEnabled()) return fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000);
+  if (hostedAlphaVantageProxyEnabled()) return fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000, 'same-origin');
   return null;
 }
 
@@ -1570,11 +1570,11 @@ function setAlphaVantageApiKey(value) {
   } catch (e) { return false; }
 }
 
-async function fetchJSONDirect(url, timeoutMs = 10000) {
+async function fetchJSONDirect(url, timeoutMs = 10000, credentials = 'omit') {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const res = await fetch(url, { signal: ctrl.signal, credentials, referrerPolicy: 'no-referrer' });
     if (!res.ok) return null;
     const type = res.headers.get('content-type') || '';
     if (type && !/json|javascript|text\/plain/i.test(type)) return null;
