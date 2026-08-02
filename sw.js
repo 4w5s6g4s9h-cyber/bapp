@@ -1,21 +1,21 @@
 /* Service worker — network-first met cache-fallback (offline-support) */
-const CACHE = 'vermogen-v34';
+const CACHE = 'vermogen-v35';
 const ASSETS = [
   '.',
   'index.html',
-  'css/style.css?v=34',
-  'js/theme.js?v=34',
-  'js/data.js?v=34',
-  'js/ml.js?v=34',
-  'js/charts.js?v=34',
-  'js/portfolio-math.js?v=34',
-  'js/backtest.js?v=34',
-  'js/catalog.js?v=34',
-  'js/dca.js?v=34',
-  'js/importer.js?v=34',
-  'js/alerts.js?v=34',
-  'js/backup.js?v=34',
-  'js/app.js?v=34',
+  'css/style.css?v=35',
+  'js/theme.js?v=35',
+  'js/data.js?v=35',
+  'js/ml.js?v=35',
+  'js/charts.js?v=35',
+  'js/portfolio-math.js?v=35',
+  'js/backtest.js?v=35',
+  'js/catalog.js?v=35',
+  'js/dca.js?v=35',
+  'js/importer.js?v=35',
+  'js/alerts.js?v=35',
+  'js/backup.js?v=35',
+  'js/app.js?v=35',
   'manifest.webmanifest',
   'icon.svg',
 ];
@@ -35,6 +35,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // CoinGecko e.d. niet cachen
+  if (url.pathname.startsWith('/api/')) return; // koers-API blijft altijd netwerk-only
   // network-first: altijd vers tijdens ontwikkeling, cache als offline-vangnet
   e.respondWith(
     fetch(e.request)

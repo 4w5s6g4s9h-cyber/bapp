@@ -1536,6 +1536,26 @@ function alphaVantageApiKey() {
   return /^[A-Za-z0-9]{8,64}$/.test(key) ? key : '';
 }
 
+/** De canonieke HTTPS-app gebruikt een server-side providersleutel. */
+function hostedAlphaVantageProxyEnabled() {
+  if (typeof location === 'undefined') return false;
+  return String(location.protocol || '').toLowerCase() === 'https:';
+}
+
+function alphaVantageRouteAvailable() {
+  return Boolean(alphaVantageApiKey() || hostedAlphaVantageProxyEnabled());
+}
+
+async function fetchAlphaVantageJSON(params) {
+  const key = alphaVantageApiKey();
+  const query = Object.entries(params)
+    .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  if (key) return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(key)}`, 12000);
+  if (hostedAlphaVantageProxyEnabled()) return fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000, 'same-origin');
+  return null;
+}
+
 /** Optionele persoonlijke sleutel; een lege waarde verwijdert hem van dit apparaat. */
 function setAlphaVantageApiKey(value) {
   const key = String(value || '').trim();
@@ -1550,11 +1570,11 @@ function setAlphaVantageApiKey(value) {
   } catch (e) { return false; }
 }
 
-async function fetchJSONDirect(url, timeoutMs = 10000) {
+async function fetchJSONDirect(url, timeoutMs = 10000, credentials = 'omit') {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const res = await fetch(url, { signal: ctrl.signal, credentials, referrerPolicy: 'no-referrer' });
     if (!res.ok) return null;
     const type = res.headers.get('content-type') || '';
     if (type && !/json|javascript|text\/plain/i.test(type)) return null;
@@ -1692,16 +1712,14 @@ function inferredAlphaCurrency(symbol) {
 
 /** Maximaal 100 recente dagkoersen via de gratis Alpha Vantage-fallback. */
 async function fetchAlphaVantageChart(symbol) {
-  const key = alphaVantageApiKey();
   const requested = alphaVantageSymbol(symbol);
-  if (!networkConsentEnabled() || !key || !/^[A-Z0-9.-]{1,32}$/.test(requested)) return null;
+  if (!networkConsentEnabled() || !alphaVantageRouteAvailable() || !/^[A-Z0-9.-]{1,32}$/.test(requested)) return null;
 
   let resolved = requested;
   let currency = inferredAlphaCurrency(resolved);
   let name = cleanDisplayText(symbol, 80) || symbol;
   if (!currency) {
-    const searchUrl = `https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${encodeURIComponent(requested)}&apikey=${encodeURIComponent(key)}`;
-    const search = await fetchJSONDirect(searchUrl, 12000);
+    const search = await fetchAlphaVantageJSON({ function: 'SYMBOL_SEARCH', keywords: requested });
     const matches = Array.isArray(search?.bestMatches) ? search.bestMatches : [];
     const exact = matches.find(match => cleanDisplayText(match?.['1. symbol'] || '', 32).toUpperCase() === requested);
     resolved = cleanDisplayText(exact?.['1. symbol'] || requested, 32).toUpperCase();
@@ -1712,8 +1730,7 @@ async function fetchAlphaVantageChart(symbol) {
   }
   if (!resolved || !currency || !/^[A-Z]{3}$/.test(currency)) return null;
 
-  const seriesUrl = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(resolved)}&outputsize=compact&apikey=${encodeURIComponent(key)}`;
-  const data = await fetchJSONDirect(seriesUrl, 12000);
+  const data = await fetchAlphaVantageJSON({ function: 'TIME_SERIES_DAILY', symbol: resolved, outputsize: 'compact' });
   const providerMessage = cleanDisplayText(data?.Information || data?.Note || '', 240);
   if (/rate limit|requests per day/i.test(providerMessage)) {
     alphaVantageRateLimited = true;
