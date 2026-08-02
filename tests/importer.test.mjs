@@ -390,6 +390,36 @@ test('Alpha Vantage gebruikt uitsluitend een persoonlijke lokale sleutel', () =>
   assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), false);
 });
 
+test('canonieke HTTPS-app gebruikt de afgeschermde Alpha-route zonder sleutel in de browsercall', async () => {
+  const calls = [];
+  const rt = createRuntime(FILES, {
+    fetchImpl: async url => {
+      const target = String(url);
+      calls.push(target);
+      assert.match(target, /^\/api\/alpha-vantage\?/);
+      assert.doesNotMatch(target, /apikey=/i);
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          'Time Series (Daily)': {
+            '2026-08-01': { '4. close': '101.25' },
+            '2026-07-31': { '4. close': '100.50' },
+          },
+        }),
+      };
+    },
+  });
+  rt.evaluate(`location.protocol = 'https:'`);
+
+  const result = await rt.evaluate(`fetchAlphaVantageChart('MSFT')`);
+
+  assert.equal(calls.length, 1);
+  assert.equal(result.source, 'alpha');
+  assert.equal(result.currency, 'USD');
+  assert.equal(result.points.length, 2);
+});
+
 test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging', async () => {
   let alphaCalls = 0;
   const rt = createRuntime(FILES, {

@@ -53,10 +53,10 @@ De app gebruikt haar koersbronnen standaard automatisch. Via **Instellingen → 
 - CoinGecko voor crypto;
 - Yahoo Finance voor aandelen en ETF's;
 - Nasdaq als sleutelvrije serverfallback voor Amerikaanse aandelen;
-- Alpha Vantage als optionele browservriendelijke koersroute met een persoonlijke, lokaal opgeslagen sleutel;
+- Alpha Vantage via een afgeschermde serverroute op de canonieke privé-app, met een persoonlijke lokaal opgeslagen sleutel als optionele override;
 - Frankfurter voor conversie naar EUR.
 
-Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Lokaal gebruikt de app voor aandelen en ETF’s bij voorkeur de loopback-koersbrug met Yahoo/Nasdaq; een persoonlijke Alpha Vantage-sleutel is optioneel en levert maximaal 100 recente handelsdagen. De publieke client bevat geen gedeelde providersleutel.
+Transacties, aantallen, kostprijzen en portefeuillewaarden worden niet in deze calls meegestuurd. Lokaal gebruikt de app voor aandelen en ETF’s bij voorkeur de loopback-koersbrug met Yahoo/Nasdaq; een persoonlijke Alpha Vantage-sleutel blijft optioneel. De canonieke Sites-runtime bewaart de gedeelde providersleutel als secret en accepteert uitsluitend tickerzoekopdrachten en compacte dagreeksen. De clientcode en Git-repository bevatten de sleutel niet.
 
 Automatisch verversen staat standaard aan, heeft een eigen uitschakelaar en wordt na backupherstel opnieuw geactiveerd. CoinGecko-spotprijzen worden maximaal eenmaal per uur in één call bijgewerkt. De gratis aandelenbronnen leveren dagdata; daarom worden aandelen en ETF’s maximaal eenmaal per dag en in kleine batches bijgewerkt. Bij een herkende Alpha Vantage-daglimiet stopt de app verdere Alpha-calls en plant zij binnen zes uur een nieuwe poging. Bij terugkeer naar een verouderde tab controleert de app direct of een groep aan de beurt is. Browsers mogen achtergrondtabs pauzeren en er wordt niets uitgevoerd wanneer de app gesloten is. Dynamisch gevonden CoinGecko-ID’s worden lokaal bij de watch-asset bewaard, zodat ook die koppelingen een reload overleven.
 

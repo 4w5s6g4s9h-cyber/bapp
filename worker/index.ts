@@ -2,10 +2,12 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { SECURITY_HEADERS } from "../scripts/sites-security-headers.mjs";
+import { handleAlphaVantageRequest } from "./alpha-vantage";
 import { getTrackerAssetResponse } from "./tracker-assets";
 
 interface Env {
   ASSETS: Fetcher;
+  ALPHA_VANTAGE_API_KEY?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -49,6 +51,10 @@ const worker = {
 
     if (url.pathname === "/" || url.pathname === "/tracker") {
       return hardenResponse(request, Response.redirect(new URL("/tracker/", request.url), 307));
+    }
+
+    if (url.pathname === "/api/alpha-vantage") {
+      return hardenResponse(request, await handleAlphaVantageRequest(request, env));
     }
 
     if (url.pathname.startsWith("/tracker/")) {

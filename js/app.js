@@ -2056,7 +2056,9 @@ function stockRefreshFailureMessage(result) {
   }
   const remedy = localPriceBridgeEnabled()
     ? ' Controleer of de lokale koersbrug actief is.'
-    : ' Gebruik lokaal de koersbrug voor volledige historie of stel een persoonlijke Alpha Vantage-sleutel in.';
+    : hostedAlphaVantageProxyEnabled()
+      ? ' Controleer de ticker en beurskoppeling of probeer later opnieuw.'
+      : ' Gebruik lokaal de koersbrug voor volledige historie of stel een persoonlijke Alpha Vantage-sleutel in.';
   return `Dagkoers niet beschikbaar voor ${failed.join(', ')}.${remedy}`;
 }
 
@@ -2065,7 +2067,9 @@ async function renderLocalBridgeStatus() {
   const holder = $('#set-bridge-status');
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
-    holder.textContent = 'Lokale koersbrug: niet van toepassing op de publieke site. Open de app lokaal voor volledige aandelenhistorie.';
+    holder.textContent = hostedAlphaVantageProxyEnabled()
+      ? '✅ Beveiligde online koersroute actief voor aandelen en ETF’s.'
+      : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
   const sequence = ++bridgeProbeSequence;
@@ -2341,7 +2345,9 @@ function renderSettings() {
   if (alphaStatus) alphaStatus.innerHTML = consent
     ? (alphaVantageApiKey()
       ? '✅ CoinGecko actief · persoonlijke Alpha Vantage-sleutel opgeslagen op dit apparaat.'
-      : 'CoinGecko actief · geen persoonlijke Alpha Vantage-sleutel ingesteld.')
+      : hostedAlphaVantageProxyEnabled()
+        ? '✅ CoinGecko actief · ingebouwde Alpha Vantage-koppeling veilig op de server opgeslagen.'
+        : 'CoinGecko actief · geen persoonlijke Alpha Vantage-sleutel ingesteld.')
     : '⏸ Koersbronnen zijn handmatig uitgezet.';
   $('#set-alpha-key').value = '';
   $('#set-alpha-clear').disabled = !alphaVantageApiKey();
