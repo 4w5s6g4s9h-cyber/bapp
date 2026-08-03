@@ -43,6 +43,8 @@ Versie 34 maakt de interface daadwerkelijk responsief in plaats van alleen small
 
 Versie 38 herstelt de automatische aandelenkoersen na een productiebevinding: de Sites-runtime kon Yahoo, Nasdaq en Alpha Vantage zelf niet uitgaand bereiken, terwijl browsercalls naar Alpha Vantage wel zijn toegestaan. De private app vraagt daarom één niet-cachebare providersessie op en bewaart de sleutel alleen in het paginageheugen; daarna krijgt iedere asset één directe Alpha-call en hooguit één serverfallback. Dit voorkomt de eerdere requeststorm, forceert voor bestaande browsers één onmiddellijke herpoging en hernoemt de verouderde ticker `CONX` automatisch naar `CNXX`. De sleutel blijft buiten lokale opslag, back-ups, clientcode en Git, maar iedere geauthenticeerde gebruiker van de private site kan de tijdelijke sessie technisch inspecteren; eigenaarstoegang blijft daarom een harde aanname.
 
+Versie 39 corrigeert de automatische doelkeuze op de feitelijke koerskwaliteit. Recente importmetadata telt niet langer als succesvolle bronkoers wanneer de marktserie geen enkele waargenomen observatie bevat; zulke huidige posities en watchlist-assets gaan onmiddellijk mee in de eerstvolgende aandelenbatch. De routeringsmigratie opent zowel het crypto- als aandelenvenster eenmalig opnieuw. CoinGecko-historie gebruikt voortaan de ondersteunde publieke grens van 365 dagen, terwijl het driejarige interne datumgrid en langere lokale Yahoo/Nasdaq-historie behouden blijven.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:

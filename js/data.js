@@ -37,6 +37,7 @@ function gaussianFactory(rng) {
 // Er is geen ingebouwde portfoliodata: assets komen uit een import of uit
 // een externe koersopdracht. Koersnetwerk staat standaard aan en is opt-out.
 const HISTORY_DAYS = 1095; // ~3 jaar datumgrid
+const CRYPTO_HISTORY_DAYS = 365; // maximale publieke CoinGecko-historie zonder API-sleutel
 const CALENDAR_DAYS_PER_YEAR = 365;
 const ANALYSIS_MIN_COVERAGE = 0.90;
 const MARKET_SERIES_SCHEMA_VERSION = 2;

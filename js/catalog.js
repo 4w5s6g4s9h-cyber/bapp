@@ -127,7 +127,7 @@ async function addWatchAsset(entry) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 12000);
-      const res = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=eur&days=${HISTORY_DAYS}&interval=daily`, {
+      const res = await fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=eur&days=${CRYPTO_HISTORY_DAYS}&interval=daily`, {
         signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
       });
       clearTimeout(timer);

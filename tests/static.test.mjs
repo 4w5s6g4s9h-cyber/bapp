@@ -75,11 +75,17 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(bridge, /Access-Control-Allow-Origin': '\*'/);
   assert.match(sw, /res\.ok && res\.type === 'basic'/);
   const importer = fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8');
+  const data = fs.readFileSync(path.join(ROOT, 'js/data.js'), 'utf8');
+  const catalog = fs.readFileSync(path.join(ROOT, 'js/catalog.js'), 'utf8');
   assert.doesNotMatch(importer, /corsproxy|allorigins|codetabs/i);
   assert.doesNotMatch(importer, /BUILTIN_ALPHA_VANTAGE_KEY/);
   assert.match(importer, /\/api\/alpha-vantage/);
   assert.match(importer, /\/api\/alpha-session/);
   assert.match(importer, /hostedAlphaVantageProxyEnabled/);
+  assert.match(data, /const CRYPTO_HISTORY_DAYS = 365/);
+  assert.match(importer, /days=\$\{CRYPTO_HISTORY_DAYS\}/);
+  assert.match(catalog, /days=\$\{CRYPTO_HISTORY_DAYS\}/);
+  assert.doesNotMatch(html, /drie jaar via CoinGecko/);
 
   const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
   const securityConfig = fs.readFileSync(path.join(ROOT, 'scripts/sites-security-headers.mjs'), 'utf8');

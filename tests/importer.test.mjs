@@ -516,21 +516,26 @@ test('automatisch verversen staat standaard aan, blijft uitschakelbaar en heeft 
   assert.equal(rt.evaluate(`isPriceRefreshDue(${now - 25 * 60 * 60 * 1000}, STOCK_AUTO_REFRESH_MS, ${now})`), true);
 });
 
-test('nieuwe koersrouter probeert aandelen meteen opnieuw zonder een opt-out te wissen', () => {
+test('nieuwe koersrouter probeert crypto en aandelen meteen opnieuw zonder een opt-out te wissen', () => {
   const previousAttempt = 1_799_999_000_000;
   const storage = new MemoryStorage({
     vermogen_price_runtime_defaults_v1: 'enabled',
     vermogen_network_consent_v1: 'no',
     vermogen_auto_refresh_v1: 'no',
-    vermogen_price_refresh_meta_v1: JSON.stringify({ stockAttemptAt: previousAttempt, lastError: 'oude melding' }),
+    vermogen_price_refresh_meta_v1: JSON.stringify({
+      cryptoAttemptAt: previousAttempt,
+      stockAttemptAt: previousAttempt,
+      lastError: 'oude melding',
+    }),
   });
   const rt = createRuntime(FILES, { storage });
 
   assert.equal(rt.evaluate('networkConsentEnabled()'), false);
   assert.equal(rt.evaluate('autoRefreshEnabled()'), false);
+  assert.equal(rt.evaluate('loadPriceRefreshMeta().cryptoAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
-  assert.equal(storage.getItem('vermogen_price_routing_v5'), 'enabled');
+  assert.equal(storage.getItem('vermogen_price_routing_v6'), 'enabled');
 });
 
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {
@@ -667,11 +672,17 @@ test('automatische dagkoersen selecteren posities vóór maximaal tien oude asse
   assert.equal(selected.includes('S11'), false);
 });
 
-test('automatische aandelenroute negeert een recente opslagdatum als er geen waargenomen bronkoers is', () => {
+test('automatische aandelenroute negeert recente metadata als de markt geen waargenomen bronkoers bevat', () => {
   const now = 1_800_000_000_000;
   const storage = new MemoryStorage({
     vermogen_livehist_v2: JSON.stringify({
-      MISS: { at: now - 5 * 60 * 1000, points: [['2027-01-01', 100]], src: 'import', verified: false },
+      MISS: {
+        at: now - 5 * 60 * 1000,
+        quoteAt: now - 5 * 60 * 1000,
+        points: [['2027-01-01', 100]],
+        src: 'import',
+        verified: true,
+      },
     }),
     vermogen_transactions_v4: JSON.stringify([
       { id: 'held-miss', date: '2026-01-01T12:00:00.000Z', type: 'buy', asset: 'MISS', qty: 1, price: 100, external: true },
@@ -681,6 +692,33 @@ test('automatische aandelenroute negeert een recente opslagdatum als er geen waa
   rt.evaluate(`registerAsset({ id: 'MISS', name: 'Ontbrekende koers', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false))`);
 
   assert.deepEqual(JSON.parse(JSON.stringify(rt.evaluate(`autoStockRefreshIds(${now})`))), ['MISS']);
+});
+
+test('CoinGecko-historie gebruikt de ondersteunde publieke limiet van 365 dagen', async () => {
+  const now = Date.now();
+  const history = Array.from({ length: 365 }, (_, index) => [
+    now - (364 - index) * 86400000,
+    40000 + index,
+  ]);
+  let requestedUrl = '';
+  const storage = new MemoryStorage({ vermogen_network_consent_v1: 'yes' });
+  const rt = createRuntime(FILES, {
+    storage,
+    fetchImpl: async url => {
+      requestedUrl = String(url);
+      return { ok: true, status: 200, json: async () => ({ prices: history }) };
+    },
+  });
+  rt.evaluate(`registerAsset({ id: 'BTC', name: 'Bitcoin', type: 'Crypto' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false))`);
+
+  const result = await rt.evaluate('fetchLiveHistory()');
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.updated)), ['BTC']);
+  assert.match(requestedUrl, /days=365/);
+  assert.doesNotMatch(requestedUrl, /days=1095/);
+  assert.equal(JSON.parse(storage.getItem('vermogen_livehist_v2')).BTC.points.length, 365);
+  assert.equal(rt.evaluate(`assetById('BTC').histSource`), 'live');
 });
 
 test('canonieke HTTPS-app haalt Yahoo-koersen via de eigen serverroute op', async () => {
