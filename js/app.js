@@ -2078,7 +2078,7 @@ async function renderLocalBridgeStatus() {
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
     holder.textContent = hostedAlphaVantageProxyEnabled()
-      ? '✅ Automatische online koersroute actief · afgeschermde Alpha Vantage-sessie met Yahoo/Nasdaq-fallback.'
+      ? '✅ Automatische online koersroute actief · Yahoo/Nasdaq met afgeschermde Alpha Vantage-fallback.'
       : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
@@ -2528,7 +2528,7 @@ $('#set-fetch-hist').addEventListener('click', async () => {
       if (id) prog.innerHTML = `<p class="explain">📡 Crypto ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (CoinGecko)</p>`;
     });
     const stockRes = await fetchStockHistory((done, total, id) => {
-      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (automatische Alpha Vantage-route / Yahoo/Nasdaq-fallback)</p>`;
+      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (Yahoo/Nasdaq / Alpha Vantage-fallback)</p>`;
     }, stockIds);
     const updated = [...new Set([...(cryptoRes.updated || []), ...(stockRes.updated || [])])];
     const failed = stockRes.failed || [];

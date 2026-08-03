@@ -18,7 +18,7 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v6';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v7';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -114,8 +114,8 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 39 herstelt de selectie van werkelijk ontbrekende bronkoersen en
- * gebruikt de ondersteunde publieke CoinGecko-historie. Laat bestaande
+ * Release 41 zet de sleutelvrije marktbrug vóór Alpha Vantage en gebruikt de
+ * afgeschermde serverroute vóór de CORS-gevoelige browsersessie. Laat bestaande
  * browsers beide routes eenmalig meteen opnieuw proberen, zonder een
  * expliciete netwerk-opt-out te overschrijven.
  */
@@ -1535,9 +1535,10 @@ function exportBackup(txs) {
 }
 
 /* ============================================================
-   Aandelen/ETF-koershistorie. De canonieke privé-app vraagt een kortstondige
-   Alpha Vantage-sessie op en bewaart de sleutel uitsluitend in het geheugen.
-   Lokaal blijft een persoonlijke sleutel of de Yahoo/Nasdaq-brug beschikbaar.
+   Aandelen/ETF-koershistorie. De canonieke privé-app gebruikt eerst de
+   afgeschermde Yahoo/Nasdaq-brug en daarna de Alpha Vantage-serverroute.
+   Een kortstondige sessiesleutel in het geheugen is de laatste uitwijkroute.
+   Lokaal blijft een persoonlijke sleutel of de loopback-koersbrug beschikbaar.
    Generieke publieke CORS-proxy's blijven bewust uitgesloten.
    ============================================================ */
 const YAHOO_MAP_KEY = 'vermogen_yahoo_v1'; // gevonden symbolen cachen
@@ -1587,9 +1588,18 @@ async function fetchAlphaVantageJSON(params) {
   const query = Object.entries(params)
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
     .join('&');
-  const key = alphaVantageApiKey() || await hostedAlphaVantageApiKey();
-  if (key) return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(key)}`, 12000);
-  if (hostedAlphaVantageProxyEnabled()) return fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000, 'same-origin');
+  const localKey = alphaVantageApiKey();
+  if (localKey) {
+    return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(localKey)}`, 12000);
+  }
+  if (hostedAlphaVantageProxyEnabled()) {
+    const proxied = await fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000, 'same-origin');
+    if (proxied) return proxied;
+    const sessionKey = await hostedAlphaVantageApiKey();
+    if (sessionKey) {
+      return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(sessionKey)}`, 12000);
+    }
+  }
   return null;
 }
 
@@ -1802,8 +1812,10 @@ async function fetchAlphaVantageChart(symbol) {
 
 /**
  * Haalt gedateerde bronhistorie op voor aandelen/ETF's — beste-effort.
- * Online krijgt de directe Alpha-route voorrang en volgt maximaal één
- * serverfallback; lokaal blijft de uitgebreidere Yahoo/Nasdaq-probe actief.
+ * Online krijgt de sleutelvrije Yahoo/Nasdaq-brug voorrang. Alleen wanneer die
+ * geen koers levert volgt Alpha Vantage, eerst via de afgeschermde serverroute
+ * en pas als laatste via de kortstondige browsersessie. Zo blijft Firefox vrij
+ * van onnodige CORS-calls en wordt de gratis daglimiet niet per asset verspild.
  */
 async function fetchStockHistory(onProgress, assetIds = null) {
   const selectedIds = Array.isArray(assetIds) ? assetIds.map(normalizeAssetId).filter(Boolean) : null;
@@ -1836,8 +1848,8 @@ async function fetchStockHistory(onProgress, assetIds = null) {
       }
       if (!got && !alphaVantageRateLimited) got = await fetchAlphaVantageChart(gotSym);
     } else if (hostedPriceBridgeEnabled()) {
-      got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
-      if (!got) got = await fetchYahooChart(gotSym);
+      got = await fetchYahooChart(gotSym);
+      if (!got && !alphaVantageRateLimited) got = await fetchAlphaVantageChart(gotSym);
     } else {
       got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
       if (!got) {

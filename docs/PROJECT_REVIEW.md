@@ -47,6 +47,8 @@ Versie 39 corrigeert de automatische doelkeuze op de feitelijke koerskwaliteit. 
 
 Versie 40 toont de geladen appversie als een subtiel, altijd zichtbaar label in de dashboardkop. Een statische kwaliteitspoort dwingt af dat dit label, alle browserassets en de service-workercache hetzelfde versienummer gebruiken, zodat de indicator niet ongemerkt achterloopt op de daadwerkelijk geladen code.
 
+Versie 41 herstelt de aandelen- en ETF-route voor Firefox en andere afzonderlijke browserprofielen. De canonieke app probeert voortaan eerst de sleutelvrije Yahoo/Nasdaq-brug, daarna de afgeschermde Alpha Vantage-serverroute en pas als laatste de CORS-gevoelige kortstondige browsersessie. Een eenmalige routeringsmigratie wist een eerder vastgelopen wachttijd. Dit beperkt het verbruik van de gratis Alpha Vantage-daglimiet en verkleint sterk het risico dat het ene browserprofiel de koersruimte van het andere verbruikt.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:
