@@ -1,6 +1,7 @@
 const ALPHA_VANTAGE_ORIGIN = "https://www.alphavantage.co";
 const ALPHA_VANTAGE_PATH = "/query";
 const MAX_PROVIDER_RESPONSE_BYTES = 2_000_000;
+const ALPHA_CACHE_SECONDS = 6 * 60 * 60;
 
 interface AlphaVantageEnv {
   ALPHA_VANTAGE_API_KEY?: string;
@@ -24,6 +25,40 @@ function normalizedMarketIdentifier(value: string | null): string {
 function configuredApiKey(env?: AlphaVantageEnv): string {
   const apiKey = String(env?.ALPHA_VANTAGE_API_KEY || "").trim();
   return /^[A-Za-z0-9]{8,64}$/.test(apiKey) ? apiKey : "";
+}
+
+function defaultEdgeCache(): Cache | null {
+  const storage = (globalThis as typeof globalThis & { caches?: CacheStorage & { default?: Cache } }).caches;
+  return storage?.default || null;
+}
+
+function alphaCacheKey(request: Request, symbol: string): Request {
+  const url = new URL("/__vermogen-cache/alpha-daily", request.url);
+  url.searchParams.set("symbol", symbol);
+  return new Request(url, { method: "GET" });
+}
+
+async function readCachedAlphaPayload(request: Request, symbol: string): Promise<unknown | null> {
+  const cache = defaultEdgeCache();
+  if (!cache) return null;
+  try {
+    const response = await cache.match(alphaCacheKey(request, symbol));
+    return response ? await response.json() : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function cacheAlphaPayload(request: Request, symbol: string, payload: unknown): Promise<void> {
+  const cache = defaultEdgeCache();
+  if (!cache) return;
+  try {
+    await cache.put(alphaCacheKey(request, symbol), Response.json(payload, {
+      headers: { "Cache-Control": `public, max-age=${ALPHA_CACHE_SECONDS}` },
+    }));
+  } catch (error) {
+    // Providerdata blijft bruikbaar wanneer de edgecache tijdelijk faalt.
+  }
 }
 
 /**
@@ -62,10 +97,12 @@ export async function handleAlphaVantageRequest(request: Request, env?: AlphaVan
   const requestUrl = new URL(request.url);
   const requestedFunction = String(requestUrl.searchParams.get("function") || "").toUpperCase();
   const upstream = new URL(ALPHA_VANTAGE_PATH, ALPHA_VANTAGE_ORIGIN);
+  let dailySymbol = "";
 
   if (requestedFunction === "TIME_SERIES_DAILY") {
     const symbol = normalizedMarketIdentifier(requestUrl.searchParams.get("symbol"));
     if (!symbol) return jsonResponse({ error: "Ongeldig koersticker." }, 400);
+    dailySymbol = symbol;
     upstream.searchParams.set("function", "TIME_SERIES_DAILY");
     upstream.searchParams.set("symbol", symbol);
     upstream.searchParams.set("outputsize", "compact");
@@ -79,6 +116,11 @@ export async function handleAlphaVantageRequest(request: Request, env?: AlphaVan
   }
 
   upstream.searchParams.set("apikey", apiKey);
+
+  if (dailySymbol) {
+    const cached = await readCachedAlphaPayload(request, dailySymbol);
+    if (cached) return jsonResponse(cached);
+  }
 
   try {
     const providerResponse = await fetch(upstream, {
@@ -99,7 +141,12 @@ export async function handleAlphaVantageRequest(request: Request, env?: AlphaVan
       return jsonResponse({ error: "Koersantwoord is te groot." }, 502);
     }
 
-    return jsonResponse(JSON.parse(body));
+    const payload = JSON.parse(body) as Record<string, unknown>;
+    const dailySeries = payload?.["Time Series (Daily)"];
+    if (dailySymbol && dailySeries && typeof dailySeries === "object" && !Array.isArray(dailySeries)) {
+      await cacheAlphaPayload(request, dailySymbol, payload);
+    }
+    return jsonResponse(payload);
   } catch (error) {
     return jsonResponse({ error: "Koersprovider tijdelijk niet bereikbaar." }, 502);
   }

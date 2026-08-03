@@ -124,6 +124,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(alphaRoute, /ALPHA_VANTAGE_API_KEY\s*=\s*["'][A-Za-z0-9]{8,64}["']/);
 
   const marketRoute = fs.readFileSync(path.join(ROOT, 'worker/market-chart.ts'), 'utf8');
+  assert.match(marketRoute, /\/v7\/finance\/spark/);
   assert.match(marketRoute, /query1\.finance\.yahoo\.com/);
   assert.match(marketRoute, /query2\.finance\.yahoo\.com/);
   assert.match(marketRoute, /api\.nasdaq\.com/);
