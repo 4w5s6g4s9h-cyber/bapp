@@ -540,6 +540,7 @@ test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint',
   assert.equal(rt.evaluate(`alphaVantageSymbol(configuredStockSymbol({ id: 'VWCE', type: 'ETF' }))`), 'VWCE.DEX');
   assert.equal(rt.evaluate(`configuredStockSymbol({ id: 'ISPA', type: 'ETF' })`), 'ISPA.DE');
   assert.equal(rt.evaluate(`configuredStockSymbol({ id: 'CONX', type: 'Aandeel' })`), 'CNXX');
+  assert.equal(rt.evaluate(`configuredStockSymbol({ id: 'CONX', type: 'Aandeel', yahoo: 'CONX' }, { CONX: 'CONX' })`), 'CNXX');
 });
 
 test('Yahoo accepteert geldige korte historie van een nieuwe notering', async () => {

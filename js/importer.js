@@ -1649,6 +1649,10 @@ function yahooCandidates(ticker) {
 const STOCK_SYMBOL_HINTS = Object.freeze({
   ISPA: 'ISPA.DE',
   WTAI: 'WTAI.MI',
+});
+
+// Bedrijfs-/tickermigraties moeten ook een eerder opgeslagen symbool corrigeren.
+const STOCK_SYMBOL_MIGRATIONS = Object.freeze({
   CONX: 'CNXX',
 });
 
@@ -1670,6 +1674,8 @@ async function probeLocalPriceBridge() {
 /** Bekende catalogus- of beursnotatie voor een geïmporteerde kale ticker. */
 function configuredStockSymbol(asset, symMap = {}) {
   if (!asset) return '';
+  const migrated = STOCK_SYMBOL_MIGRATIONS[asset.id];
+  if (migrated) return migrated;
   const direct = cleanDisplayText(asset.yahoo || symMap[asset.id] || '', 32).toUpperCase();
   if (direct) return direct;
   const catalogEntry = typeof CATALOG !== 'undefined' && Array.isArray(CATALOG)
