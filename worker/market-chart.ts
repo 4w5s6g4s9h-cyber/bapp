@@ -1,6 +1,7 @@
 const MAX_PROVIDER_RESPONSE_BYTES = 5 * 1024 * 1024;
 const PROVIDER_TIMEOUT_MS = 8_000;
 const PROVIDER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/136 Safari/537.36";
+const MARKET_CACHE_SECONDS = 6 * 60 * 60;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
@@ -45,6 +46,69 @@ async function fetchYahooChart(symbol: string): Promise<unknown | null> {
   });
   const results = await Promise.all(attempts);
   return results.find(result => result !== null) || null;
+}
+
+/**
+ * Yahoo's compacte Spark-route gebruikt dezelfde dagdata als Chart, maar is
+ * minder gevoelig voor de providerblokkade die Chart vanaf Cloudflare raakt.
+ */
+async function fetchYahooSpark(symbol: string): Promise<unknown | null> {
+  const url = new URL("https://query1.finance.yahoo.com/v7/finance/spark");
+  url.searchParams.set("symbols", symbol);
+  url.searchParams.set("range", "3y");
+  url.searchParams.set("interval", "1d");
+  const response = await fetchWithTimeout(url, {
+    Accept: "application/json",
+    "Accept-Language": "en-US,en;q=0.9",
+    "User-Agent": PROVIDER_USER_AGENT,
+  });
+  if (!response?.ok) return null;
+  const payload = await responseJSON(response) as {
+    spark?: { result?: Array<{ symbol?: string; response?: unknown[] }> };
+  } | null;
+  const match = payload?.spark?.result?.find(item => normalizedSymbol(item?.symbol || "") === symbol);
+  const chart = Array.isArray(match?.response) ? match.response[0] : null;
+  const timestamps = (chart as { timestamp?: unknown[] } | null)?.timestamp;
+  const closes = (chart as { indicators?: { quote?: Array<{ close?: unknown[] }> } } | null)
+    ?.indicators?.quote?.[0]?.close;
+  if (!Array.isArray(timestamps) || !timestamps.length || !Array.isArray(closes) || timestamps.length !== closes.length) {
+    return null;
+  }
+  return { _vermogenSource: "yahoo", chart: { result: [chart] } };
+}
+
+function defaultEdgeCache(): Cache | null {
+  const storage = (globalThis as typeof globalThis & { caches?: CacheStorage & { default?: Cache } }).caches;
+  return storage?.default || null;
+}
+
+function marketCacheKey(request: Request, symbol: string): Request {
+  const url = new URL("/__vermogen-cache/market-chart", request.url);
+  url.searchParams.set("symbol", symbol);
+  return new Request(url, { method: "GET" });
+}
+
+async function readCachedMarketPayload(request: Request, symbol: string): Promise<unknown | null> {
+  const cache = defaultEdgeCache();
+  if (!cache) return null;
+  try {
+    const response = await cache.match(marketCacheKey(request, symbol));
+    return response ? await responseJSON(response) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function cacheMarketPayload(request: Request, symbol: string, payload: unknown): Promise<void> {
+  const cache = defaultEdgeCache();
+  if (!cache) return;
+  try {
+    await cache.put(marketCacheKey(request, symbol), Response.json(payload, {
+      headers: { "Cache-Control": `public, max-age=${MARKET_CACHE_SECONDS}` },
+    }));
+  } catch (error) {
+    // Een cachefout mag een geldige providerresponse nooit blokkeren.
+  }
 }
 
 function isoDate(date: Date): string {
@@ -110,8 +174,21 @@ export async function handleMarketChartRequest(request: Request): Promise<Respon
   if (request.method !== "GET") return jsonResponse({ error: "Method Not Allowed" }, 405);
   const symbol = normalizedSymbol(new URL(request.url).searchParams.get("symbol"));
   if (!symbol) return jsonResponse({ error: "Ongeldig koersticker." }, 400);
+
+  const cached = await readCachedMarketPayload(request, symbol);
+  if (cached) return jsonResponse(cached, 200);
+
+  const spark = await fetchYahooSpark(symbol);
+  if (spark) {
+    await cacheMarketPayload(request, symbol, spark);
+    return jsonResponse(spark);
+  }
+
   const [yahoo, nasdaq] = await Promise.all([fetchYahooChart(symbol), fetchNasdaqChart(symbol)]);
-  if (yahoo) return jsonResponse(yahoo);
-  if (nasdaq) return jsonResponse(nasdaq);
+  const result = yahoo || nasdaq;
+  if (result) {
+    await cacheMarketPayload(request, symbol, result);
+    return jsonResponse(result);
+  }
   return jsonResponse({ error: "Koersproviders tijdelijk niet beschikbaar." }, 502);
 }

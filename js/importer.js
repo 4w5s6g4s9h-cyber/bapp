@@ -18,7 +18,7 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v7';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v8';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -114,10 +114,10 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 41 zet de sleutelvrije marktbrug vóór Alpha Vantage en gebruikt de
- * afgeschermde serverroute vóór de CORS-gevoelige browsersessie. Laat bestaande
- * browsers beide routes eenmalig meteen opnieuw proberen, zonder een
- * expliciete netwerk-opt-out te overschrijven.
+ * Release 42 laat de marktbrug eerst Yahoo's compacte dagroute proberen en
+ * deelt geslaagde resultaten via de servercache. Laat bestaande browsers deze
+ * herstelde route eenmalig meteen opnieuw proberen, zonder een expliciete
+ * netwerk-opt-out te overschrijven.
  */
 function initializePriceRoutingVersion() {
   try {

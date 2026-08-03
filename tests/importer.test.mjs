@@ -595,7 +595,7 @@ test('nieuwe koersrouter probeert crypto en aandelen meteen opnieuw zonder een o
   assert.equal(rt.evaluate('loadPriceRefreshMeta().cryptoAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
-  assert.equal(storage.getItem('vermogen_price_routing_v7'), 'enabled');
+  assert.equal(storage.getItem('vermogen_price_routing_v8'), 'enabled');
 });
 
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {
