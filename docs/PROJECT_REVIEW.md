@@ -45,6 +45,8 @@ Versie 38 herstelt de automatische aandelenkoersen na een productiebevinding: de
 
 Versie 39 corrigeert de automatische doelkeuze op de feitelijke koerskwaliteit. Recente importmetadata telt niet langer als succesvolle bronkoers wanneer de marktserie geen enkele waargenomen observatie bevat; zulke huidige posities en watchlist-assets gaan onmiddellijk mee in de eerstvolgende aandelenbatch. De routeringsmigratie opent zowel het crypto- als aandelenvenster eenmalig opnieuw. CoinGecko-historie gebruikt voortaan de ondersteunde publieke grens van 365 dagen, terwijl het driejarige interne datumgrid en langere lokale Yahoo/Nasdaq-historie behouden blijven.
 
+Versie 40 toont de geladen appversie als een subtiel, altijd zichtbaar label in de dashboardkop. Een statische kwaliteitspoort dwingt af dat dit label, alle browserassets en de service-workercache hetzelfde versienummer gebruiken, zodat de indicator niet ongemerkt achterloopt op de daadwerkelijk geladen code.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:

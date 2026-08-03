@@ -25,6 +25,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="set-alpha-save"/);
   assert.match(html, /id="set-bridge-status"/);
   assert.match(html, /id="kpi-price-asof"/);
+  assert.match(html, /id="app-version"/);
   assert.match(html, /id="a-price-asof"/);
   assert.match(html, /id="import-preview-modal"/);
   assert.match(html, /id="import-preview-confirm"/);
@@ -74,6 +75,11 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(bridge, /http:\/\/localhost:8642/);
   assert.doesNotMatch(bridge, /Access-Control-Allow-Origin': '\*'/);
   assert.match(sw, /res\.ok && res\.type === 'basic'/);
+  const cacheVersion = sw.match(/const CACHE = 'vermogen-v(\d+)'/)?.[1];
+  const labelVersion = html.match(/id="app-version"[^>]*>v(\d+)<\/span>/)?.[1];
+  const assetVersions = [...html.matchAll(/\?v=(\d+)/g)].map(match => match[1]);
+  assert.equal(labelVersion, cacheVersion, 'zichtbaar versielabel moet overeenkomen met de service-workercache');
+  assert.ok(assetVersions.length > 0 && assetVersions.every(version => version === cacheVersion), 'alle browserassets moeten dezelfde zichtbare versie gebruiken');
   const importer = fs.readFileSync(path.join(ROOT, 'js/importer.js'), 'utf8');
   const data = fs.readFileSync(path.join(ROOT, 'js/data.js'), 'utf8');
   const catalog = fs.readFileSync(path.join(ROOT, 'js/catalog.js'), 'utf8');
