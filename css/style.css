@@ -497,6 +497,10 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 .btn-ghost.on { color: var(--accent-2); border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.08); }
 
 .tag-live { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+.tag-version {
+  background: var(--surface-inset); color: var(--text-3); border: 1px solid var(--card-border);
+  font-weight: 600; letter-spacing: 0.02em; text-transform: none; user-select: none;
+}
 
 .brush-holder { height: 46px; margin-top: 10px; position: relative; user-select: none; }
 
