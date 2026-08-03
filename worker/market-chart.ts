@@ -1,7 +1,11 @@
 const MAX_PROVIDER_RESPONSE_BYTES = 5 * 1024 * 1024;
+const MAX_SHARED_REQUEST_BYTES = 256 * 1024;
 const PROVIDER_TIMEOUT_MS = 8_000;
 const PROVIDER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/136 Safari/537.36";
-const MARKET_CACHE_SECONDS = 6 * 60 * 60;
+const MARKET_CACHE_SECONDS = 24 * 60 * 60;
+const MAX_SHARED_POINTS = 2000;
+const MAX_MARKET_AGE_MS = 20 * 365.25 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 2 * 24 * 60 * 60 * 1000;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
@@ -111,6 +115,115 @@ async function cacheMarketPayload(request: Request, symbol: string, payload: unk
   }
 }
 
+type SharedMarketPayload = {
+  symbol: string;
+  currency: string;
+  name: string;
+  source: "alpha" | "yahoo" | "nasdaq";
+  quoteAt: number;
+  points: Array<readonly [number, number]>;
+};
+
+function cleanSharedName(value: unknown, fallback: string): string {
+  const cleaned = String(value || "")
+    .replace(/[<>\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
+}
+
+function parseSharedMarketPayload(raw: unknown, now = Date.now()): SharedMarketPayload | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const input = raw as Record<string, unknown>;
+  const allowedKeys = new Set(["symbol", "currency", "name", "source", "quoteAt", "points"]);
+  if (Object.keys(input).some(key => !allowedKeys.has(key))) return null;
+  const symbol = normalizedSymbol(String(input.symbol || ""));
+  const currency = String(input.currency || "").trim().toUpperCase();
+  const source = String(input.source || "").trim().toLowerCase();
+  const quoteAt = Number(input.quoteAt);
+  const rawPoints = input.points;
+  if (!symbol || !/^[A-Z]{3}$/.test(currency) || !["alpha", "yahoo", "nasdaq"].includes(source)) return null;
+  if (!Number.isFinite(quoteAt) || quoteAt < now - MAX_MARKET_AGE_MS || quoteAt > now + MAX_FUTURE_SKEW_MS) return null;
+  if (!Array.isArray(rawPoints) || !rawPoints.length || rawPoints.length > MAX_SHARED_POINTS) return null;
+
+  const points: Array<readonly [number, number]> = [];
+  let previousTimestamp = 0;
+  for (const rawPoint of rawPoints) {
+    if (!Array.isArray(rawPoint) || rawPoint.length !== 2) return null;
+    const timestamp = Number(rawPoint[0]);
+    const price = Number(rawPoint[1]);
+    if (!Number.isFinite(timestamp) || timestamp <= previousTimestamp
+      || timestamp < now - MAX_MARKET_AGE_MS || timestamp > now + MAX_FUTURE_SKEW_MS
+      || !Number.isFinite(price) || price <= 0 || price >= 1e9) return null;
+    points.push([Math.trunc(timestamp), price]);
+    previousTimestamp = timestamp;
+  }
+  if (quoteAt < points[0][0] - MAX_FUTURE_SKEW_MS || quoteAt > points.at(-1)![0] + MAX_FUTURE_SKEW_MS) return null;
+  return {
+    symbol,
+    currency,
+    name: cleanSharedName(input.name, symbol),
+    source: source as SharedMarketPayload["source"],
+    quoteAt: Math.trunc(quoteAt),
+    points,
+  };
+}
+
+function sharedMarketChartPayload(input: SharedMarketPayload): unknown {
+  const timestamps = input.points.map(point => Math.trunc(point[0] / 1000));
+  const closes = input.points.map(point => point[1]);
+  return {
+    _vermogenSource: input.source,
+    _vermogenSharedAt: Date.now(),
+    chart: { result: [{
+      timestamp: timestamps,
+      indicators: { quote: [{ close: closes }] },
+      meta: {
+        currency: input.currency,
+        symbol: input.symbol,
+        shortName: input.name,
+        regularMarketPrice: closes.at(-1),
+        regularMarketTime: Math.trunc(input.quoteAt / 1000),
+      },
+    }] },
+  };
+}
+
+function marketPayloadQuoteAt(payload: unknown): number {
+  const value = Number((payload as { chart?: { result?: Array<{ meta?: { regularMarketTime?: unknown } }> } } | null)
+    ?.chart?.result?.[0]?.meta?.regularMarketTime);
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) * 1000 : 0;
+}
+
+async function storeSharedMarketPayload(request: Request): Promise<Response> {
+  const requestUrl = new URL(request.url);
+  if (request.headers.get("origin") !== requestUrl.origin) return jsonResponse({ error: "Origin geweigerd." }, 403);
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+    return jsonResponse({ error: "JSON vereist." }, 415);
+  }
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_SHARED_REQUEST_BYTES) {
+    return jsonResponse({ error: "Koersreeks te groot." }, 413);
+  }
+  const body = await request.text();
+  if (!body || new TextEncoder().encode(body).byteLength > MAX_SHARED_REQUEST_BYTES) {
+    return jsonResponse({ error: "Koersreeks te groot." }, 413);
+  }
+  let raw: unknown;
+  try { raw = JSON.parse(body); }
+  catch (error) { return jsonResponse({ error: "Ongeldige JSON." }, 400); }
+  const input = parseSharedMarketPayload(raw);
+  if (!input) return jsonResponse({ error: "Ongeldige koersreeks." }, 400);
+
+  const existing = await readCachedMarketPayload(request, input.symbol);
+  const payload = existing && marketPayloadQuoteAt(existing) >= input.quoteAt
+    ? existing
+    : sharedMarketChartPayload(input);
+  await cacheMarketPayload(request, input.symbol, payload);
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -171,6 +284,7 @@ async function fetchNasdaqChart(symbol: string): Promise<unknown | null> {
 
 /** Server-side Yahoo/Nasdaq-brug voor de private productie-app. */
 export async function handleMarketChartRequest(request: Request): Promise<Response> {
+  if (request.method === "POST") return storeSharedMarketPayload(request);
   if (request.method !== "GET") return jsonResponse({ error: "Method Not Allowed" }, 405);
   const symbol = normalizedSymbol(new URL(request.url).searchParams.get("symbol"));
   if (!symbol) return jsonResponse({ error: "Ongeldig koersticker." }, 400);

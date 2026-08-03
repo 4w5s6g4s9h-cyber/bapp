@@ -2652,7 +2652,9 @@ try {
   else if (ASSETS.length) state.selectedAsset = ASSETS[0].id;
   updateEmptyOverlay();
   $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${networkConsentEnabled() ? 'aan' : 'uit'}`;
-  initLivePrices()
+  seedHostedMarketCacheFromStoredHistory()
+    .catch(() => ({ published: [], failed: [] }))
+    .then(() => initLivePrices())
     .catch(error => savePriceRefreshMeta({ completedAt: Date.now(), lastError: cleanDisplayText(error?.message || 'Startverversing mislukt.', 160) }))
     .finally(() => syncAutoRefreshTimer());
   runAlertCheck(false);
