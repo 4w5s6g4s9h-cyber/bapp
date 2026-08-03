@@ -61,19 +61,19 @@ function serviceWorkerRuntime(initialCaches) {
 }
 
 test('service-worker herlaadt bestaande tabs zelf wanneer een oudere appcache bestaat', async () => {
-  const runtime = serviceWorkerRuntime(['vermogen-v20', 'vermogen-v38']);
+  const runtime = serviceWorkerRuntime(['vermogen-v20', 'vermogen-v39']);
   await runtime.activate();
 
-  assert.deepEqual(runtime.cacheNames, ['vermogen-v38']);
+  assert.deepEqual(runtime.cacheNames, ['vermogen-v39']);
   assert.equal(runtime.matchAllCalls, 1);
   assert.equal(runtime.navigations.length, 1);
   const navigated = new URL(runtime.navigations[0]);
   assert.equal(navigated.searchParams.get('portfolio'), '1');
-  assert.equal(navigated.searchParams.get('__app_update'), 'vermogen-v38');
+  assert.equal(navigated.searchParams.get('__app_update'), 'vermogen-v39');
 });
 
 test('service-worker onderbreekt een eerste installatie niet met een herlaad', async () => {
-  const runtime = serviceWorkerRuntime(['vermogen-v38']);
+  const runtime = serviceWorkerRuntime(['vermogen-v39']);
   await runtime.activate();
 
   assert.equal(runtime.matchAllCalls, 0);

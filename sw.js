@@ -1,21 +1,21 @@
 /* Service worker — network-first met cache-fallback (offline-support) */
-const CACHE = 'vermogen-v38';
+const CACHE = 'vermogen-v39';
 const ASSETS = [
   '.',
   'index.html',
-  'css/style.css?v=38',
-  'js/theme.js?v=38',
-  'js/data.js?v=38',
-  'js/ml.js?v=38',
-  'js/charts.js?v=38',
-  'js/portfolio-math.js?v=38',
-  'js/backtest.js?v=38',
-  'js/catalog.js?v=38',
-  'js/dca.js?v=38',
-  'js/importer.js?v=38',
-  'js/alerts.js?v=38',
-  'js/backup.js?v=38',
-  'js/app.js?v=38',
+  'css/style.css?v=39',
+  'js/theme.js?v=39',
+  'js/data.js?v=39',
+  'js/ml.js?v=39',
+  'js/charts.js?v=39',
+  'js/portfolio-math.js?v=39',
+  'js/backtest.js?v=39',
+  'js/catalog.js?v=39',
+  'js/dca.js?v=39',
+  'js/importer.js?v=39',
+  'js/alerts.js?v=39',
+  'js/backup.js?v=39',
+  'js/app.js?v=39',
   'manifest.webmanifest',
   'icon.svg',
 ];
@@ -33,7 +33,7 @@ self.addEventListener('activate', (e) => {
 
     // Alleen bij een echte upgrade: bestaande tabs draaien anders door met de
     // oude JavaScript-versie. De nieuwe worker kan ook oudere tabs rechtstreeks
-    // herladen; code die pas in v38 staat kan dat per definitie nog niet.
+    // herladen; code die pas in v39 staat kan dat per definitie nog niet.
     if (!previousAppCacheExists) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     await Promise.all(windows.map(client => {

@@ -18,7 +18,7 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v5';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v6';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -114,9 +114,10 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 38 activeert de automatische private Alpha-browsersessie. Laat
- * bestaande browsers eenmalig meteen opnieuw proberen, zonder een expliciete
- * netwerk-opt-out te overschrijven.
+ * Release 39 herstelt de selectie van werkelijk ontbrekende bronkoersen en
+ * gebruikt de ondersteunde publieke CoinGecko-historie. Laat bestaande
+ * browsers beide routes eenmalig meteen opnieuw proberen, zonder een
+ * expliciete netwerk-opt-out te overschrijven.
  */
 function initializePriceRoutingVersion() {
   try {
@@ -124,6 +125,7 @@ function initializePriceRoutingVersion() {
     let meta = {};
     try { meta = JSON.parse(localStorage.getItem(PRICE_REFRESH_META_KEY)) || {}; }
     catch (error) { meta = {}; }
+    meta.cryptoAttemptAt = 0;
     meta.stockAttemptAt = 0;
     meta.stockRetryAfter = 0;
     meta.lastError = '';
@@ -1341,7 +1343,7 @@ function applyObservedSpot(assetId, dateValue, price, { verified = true, source 
 }
 
 /**
- * Haalt maximaal het volledige analysegrid op voor crypto-assets (CoinGecko),
+ * Haalt maximaal één jaar bronhistorie op voor crypto-assets (CoinGecko),
  * sequentieel met pauze i.v.m. rate limits. onProgress(done, total, id).
  */
 async function fetchLiveHistory(onProgress) {
@@ -1356,7 +1358,7 @@ async function fetchLiveHistory(onProgress) {
     if (onProgress) onProgress(i, wanted.length, a.id);
     let timer = null;
     try {
-      const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=eur&days=${HISTORY_DAYS}&interval=daily`;
+      const url = `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(cgId)}/market_chart?vs_currency=eur&days=${CRYPTO_HISTORY_DAYS}&interval=daily`;
       const ctrl = new AbortController();
       timer = setTimeout(() => ctrl.abort(), 12000);
       const res = await fetch(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -1479,7 +1481,11 @@ function autoStockRefreshIds(now = Date.now(), limit = AUTO_STOCK_BATCH_SIZE) {
     .filter(asset => asset.type !== 'Crypto' && MARKET.prices[asset.id])
     .map(asset => {
       const entry = store[asset.id];
-      const observedAt = entry?.verified === false ? 0 : validRefreshTimestamp(entry?.quoteAt);
+      const hasObservedSource = Array.isArray(MARKET.quality[asset.id])
+        && MARKET.quality[asset.id].some(quality => quality === PRICE_QUALITY.OBSERVED);
+      const observedAt = entry?.verified === false || !hasObservedSource
+        ? 0
+        : validRefreshTimestamp(entry?.quoteAt);
       return { id: asset.id, observedAt, priority: priority.has(asset.id) };
     })
     .filter(item => !item.observedAt || current - item.observedAt >= STOCK_AUTO_REFRESH_MS || item.observedAt > current + 5 * 60 * 1000)
