@@ -21,6 +21,30 @@ function normalizedMarketIdentifier(value: string | null): string {
   return /^[A-Z0-9.-]{1,32}$/.test(normalized) ? normalized : "";
 }
 
+function configuredApiKey(env?: AlphaVantageEnv): string {
+  const apiKey = String(env?.ALPHA_VANTAGE_API_KEY || "").trim();
+  return /^[A-Za-z0-9]{8,64}$/.test(apiKey) ? apiKey : "";
+}
+
+/**
+ * Geeft de geheime providersleutel uitsluitend aan de ingelogde privé-app.
+ * Sites-toegangscontrole schermt de route af; no-store voorkomt caching.
+ */
+export function handleAlphaSessionRequest(request: Request, env?: AlphaVantageEnv): Response {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method Not Allowed" }, 405, { Allow: "GET" });
+  }
+
+  const apiKey = configuredApiKey(env);
+  if (!apiKey) return jsonResponse({ error: "Koersroute is niet geconfigureerd." }, 503);
+
+  return jsonResponse({ apiKey }, 200, {
+    "Cache-Control": "private, no-store, max-age=0",
+    Pragma: "no-cache",
+    "X-Content-Type-Options": "nosniff",
+  });
+}
+
 /**
  * Beperkte server-side Alpha Vantage-route. De runtime-secret wordt alleen
  * aan de provider toegevoegd en verschijnt nooit in clientcode of responses.
@@ -30,8 +54,8 @@ export async function handleAlphaVantageRequest(request: Request, env?: AlphaVan
     return jsonResponse({ error: "Method Not Allowed" }, 405, { Allow: "GET" });
   }
 
-  const apiKey = String(env?.ALPHA_VANTAGE_API_KEY || "").trim();
-  if (!/^[A-Za-z0-9]{8,64}$/.test(apiKey)) {
+  const apiKey = configuredApiKey(env);
+  if (!apiKey) {
     return jsonResponse({ error: "Koersroute is niet geconfigureerd." }, 503);
   }
 

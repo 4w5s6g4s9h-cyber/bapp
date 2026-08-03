@@ -2062,7 +2062,7 @@ function stockRefreshFailureMessage(result) {
   const failed = Array.isArray(result?.failed) ? result.failed : [];
   if (!failed.length) return '';
   if (result?.rateLimited) {
-    return `Persoonlijke Alpha Vantage-daglimiet bereikt; automatische herpoging binnen zes uur. Nog niet beschikbaar: ${failed.join(', ')}.`;
+    return `Alpha Vantage-daglimiet bereikt; automatische herpoging binnen zes uur. Nog niet beschikbaar: ${failed.join(', ')}.`;
   }
   const remedy = localPriceBridgeEnabled()
     ? ' Controleer of de lokale koersbrug actief is.'
@@ -2078,7 +2078,7 @@ async function renderLocalBridgeStatus() {
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
     holder.textContent = hostedAlphaVantageProxyEnabled()
-      ? '✅ Automatische online koersroute actief · Yahoo/Nasdaq met Alpha Vantage-fallback.'
+      ? '✅ Automatische online koersroute actief · afgeschermde Alpha Vantage-sessie met Yahoo/Nasdaq-fallback.'
       : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
@@ -2370,7 +2370,7 @@ function renderSettings() {
     ? (alphaVantageApiKey()
       ? '✅ CoinGecko actief · persoonlijke Alpha Vantage-sleutel opgeslagen op dit apparaat.'
       : hostedAlphaVantageProxyEnabled()
-        ? '✅ CoinGecko actief · ingebouwde Alpha Vantage-koppeling veilig op de server opgeslagen.'
+        ? '✅ CoinGecko actief · Alpha Vantage automatisch gekoppeld; sleutel niet lokaal opgeslagen.'
         : 'CoinGecko actief · geen persoonlijke Alpha Vantage-sleutel ingesteld.')
     : '⏸ Koersbronnen zijn handmatig uitgezet.';
   $('#set-alpha-key').value = '';
@@ -2528,7 +2528,7 @@ $('#set-fetch-hist').addEventListener('click', async () => {
       if (id) prog.innerHTML = `<p class="explain">📡 Crypto ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (CoinGecko)</p>`;
     });
     const stockRes = await fetchStockHistory((done, total, id) => {
-      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (lokale Yahoo/Nasdaq-brug / persoonlijke Alpha Vantage)</p>`;
+      if (id) prog.innerHTML = `<p class="explain">📡 Aandelen/ETF ${done + 1}/${total}: <b>${escapeHTML(id)}</b>… (automatische Alpha Vantage-route / Yahoo/Nasdaq-fallback)</p>`;
     }, stockIds);
     const updated = [...new Set([...(cryptoRes.updated || []), ...(stockRes.updated || [])])];
     const failed = stockRes.failed || [];

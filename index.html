@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=37"></script>
-<link rel="stylesheet" href="css/style.css?v=37">
+<script src="js/theme.js?v=38"></script>
+<link rel="stylesheet" href="css/style.css?v=38">
 </head>
 <body>
 
@@ -636,7 +636,7 @@
         <p class="refresh-status" id="set-refresh-status" role="status" aria-live="polite">Automatische koersverversing wordt gestart.</p>
         <div class="api-key-setting">
           <p><b>Koersroutes</b></p>
-          <p class="explain">Crypto gebruikt CoinGecko. De canonieke privé-app haalt aandelen en ETF’s automatisch server-side op via Yahoo/Nasdaq, met de afgeschermde Alpha Vantage-koppeling als fallback. Hiervoor hoef je niets in te stellen of handmatig te starten. Lokaal gebruikt de app dezelfde Yahoo/Nasdaq-logica via de koersbrug. Een persoonlijke Alpha Vantage-sleutel blijft alleen beschikbaar als optionele lokale override. Vreemde valuta worden via Frankfurter naar EUR omgerekend.</p>
+          <p class="explain">Crypto gebruikt CoinGecko. De canonieke privé-app haalt aandelen en ETF’s automatisch op via een afgeschermde Alpha Vantage-sessie, met Yahoo/Nasdaq als fallback. De sleutel wordt niet lokaal of in de appcode opgeslagen en je hoeft niets in te stellen of handmatig te starten. Lokaal gebruikt de app dezelfde Yahoo/Nasdaq-logica via de koersbrug. Een persoonlijke Alpha Vantage-sleutel blijft alleen beschikbaar als optionele lokale override. Vreemde valuta worden via Frankfurter naar EUR omgerekend.</p>
           <div class="provider-key-row">
             <input type="password" id="set-alpha-key" class="input" autocomplete="off" placeholder="Persoonlijke lokale Alpha Vantage-override (optioneel)">
             <button class="btn btn-ghost" id="set-alpha-save" type="button">Sleutel opslaan</button>
@@ -652,7 +652,7 @@
           <h2>📈 Koershistorie</h2>
           <button class="btn btn-primary" id="set-fetch-hist">📡 Haal bronhistorie op</button>
         </div>
-        <p class="explain">Deze knop bouwt historie op: maximaal circa drie jaar via CoinGecko en de lokale Yahoo/Nasdaq-brug, of maximaal 100 recente handelsdagen via de afgeschermde Alpha Vantage-route. Daarna onderhoudt automatisch verversen de nieuwste slotkoersen. Dit zijn dagkoersen, geen gegarandeerde intraday-koersen. De app onderscheidt waargenomen handelsdagen, kort doorgetrokken kalenderdagen en gereconstrueerde waarden.</p>
+          <p class="explain">Deze knop bouwt historie op: maximaal circa drie jaar via CoinGecko en de lokale Yahoo/Nasdaq-brug, of maximaal 100 recente handelsdagen via de afgeschermde Alpha Vantage-sessie. Daarna onderhoudt automatisch verversen de nieuwste slotkoersen. Dit zijn dagkoersen, geen gegarandeerde intraday-koersen. De app onderscheidt waargenomen handelsdagen, kort doorgetrokken kalenderdagen en gereconstrueerde waarden.</p>
         <div id="hist-progress"></div>
         <div class="table-wrap">
           <table class="holdings-table" id="hist-table">
@@ -764,16 +764,16 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=37"></script>
-<script src="js/ml.js?v=37"></script>
-<script src="js/charts.js?v=37"></script>
-<script src="js/portfolio-math.js?v=37"></script>
-<script src="js/backtest.js?v=37"></script>
-<script src="js/catalog.js?v=37"></script>
-<script src="js/dca.js?v=37"></script>
-<script src="js/importer.js?v=37"></script>
-<script src="js/alerts.js?v=37"></script>
-<script src="js/backup.js?v=37"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/data.js?v=38"></script>
+<script src="js/ml.js?v=38"></script>
+<script src="js/charts.js?v=38"></script>
+<script src="js/portfolio-math.js?v=38"></script>
+<script src="js/backtest.js?v=38"></script>
+<script src="js/catalog.js?v=38"></script>
+<script src="js/dca.js?v=38"></script>
+<script src="js/importer.js?v=38"></script>
+<script src="js/alerts.js?v=38"></script>
+<script src="js/backup.js?v=38"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>
