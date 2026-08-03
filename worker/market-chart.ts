@@ -6,6 +6,7 @@ const MARKET_CACHE_SECONDS = 24 * 60 * 60;
 const MAX_SHARED_POINTS = 2000;
 const MAX_MARKET_AGE_MS = 20 * 365.25 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 2 * 24 * 60 * 60 * 1000;
+const MAX_SHARED_QUOTE_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
@@ -86,9 +87,10 @@ function defaultEdgeCache(): Cache | null {
   return storage?.default || null;
 }
 
-function marketCacheKey(request: Request, symbol: string): Request {
+function marketCacheKey(request: Request, symbol: string, quoteDate: string): Request {
   const url = new URL("/__vermogen-cache/market-chart", request.url);
   url.searchParams.set("symbol", symbol);
+  url.searchParams.set("date", quoteDate);
   return new Request(url, { method: "GET" });
 }
 
@@ -96,8 +98,17 @@ async function readCachedMarketPayload(request: Request, symbol: string): Promis
   const cache = defaultEdgeCache();
   if (!cache) return null;
   try {
-    const response = await cache.match(marketCacheKey(request, symbol));
-    return response ? await responseJSON(response) : null;
+    const today = new Date();
+    const keys = Array.from({ length: 6 }, (_, daysAgo) => {
+      const date = new Date(today);
+      date.setUTCDate(date.getUTCDate() - daysAgo);
+      return marketCacheKey(request, symbol, date.toISOString().slice(0, 10));
+    });
+    const responses = await Promise.all(keys.map(key => cache.match(key)));
+    const payloads = (await Promise.all(responses.filter(Boolean).map(response => responseJSON(response!))))
+      .filter(payload => payload && marketPayloadQuoteAt(payload) >= Date.now() - MAX_SHARED_QUOTE_AGE_MS)
+      .sort((a, b) => marketPayloadQuoteAt(b) - marketPayloadQuoteAt(a));
+    return payloads[0] || null;
   } catch (error) {
     return null;
   }
@@ -107,7 +118,9 @@ async function cacheMarketPayload(request: Request, symbol: string, payload: unk
   const cache = defaultEdgeCache();
   if (!cache) return;
   try {
-    await cache.put(marketCacheKey(request, symbol), Response.json(payload, {
+    const quoteAt = marketPayloadQuoteAt(payload) || Date.now();
+    const quoteDate = new Date(quoteAt).toISOString().slice(0, 10);
+    await cache.put(marketCacheKey(request, symbol, quoteDate), Response.json(payload, {
       headers: { "Cache-Control": `public, max-age=${MARKET_CACHE_SECONDS}` },
     }));
   } catch (error) {
@@ -144,7 +157,7 @@ function parseSharedMarketPayload(raw: unknown, now = Date.now()): SharedMarketP
   const quoteAt = Number(input.quoteAt);
   const rawPoints = input.points;
   if (!symbol || !/^[A-Z]{3}$/.test(currency) || !["alpha", "yahoo", "nasdaq"].includes(source)) return null;
-  if (!Number.isFinite(quoteAt) || quoteAt < now - MAX_MARKET_AGE_MS || quoteAt > now + MAX_FUTURE_SKEW_MS) return null;
+  if (!Number.isFinite(quoteAt) || quoteAt < now - MAX_SHARED_QUOTE_AGE_MS || quoteAt > now + MAX_FUTURE_SKEW_MS) return null;
   if (!Array.isArray(rawPoints) || !rawPoints.length || rawPoints.length > MAX_SHARED_POINTS) return null;
 
   const points: Array<readonly [number, number]> = [];
@@ -216,11 +229,9 @@ async function storeSharedMarketPayload(request: Request): Promise<Response> {
   const input = parseSharedMarketPayload(raw);
   if (!input) return jsonResponse({ error: "Ongeldige koersreeks." }, 400);
 
-  const existing = await readCachedMarketPayload(request, input.symbol);
-  const payload = existing && marketPayloadQuoteAt(existing) >= input.quoteAt
-    ? existing
-    : sharedMarketChartPayload(input);
-  await cacheMarketPayload(request, input.symbol, payload);
+  // Iedere bronkoersdag heeft een eigen immutable cachesleutel. Daardoor kan
+  // een gelijktijdige oudere POST nooit de sleutel van een nieuwere dag raken.
+  await cacheMarketPayload(request, input.symbol, sharedMarketChartPayload(input));
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 

@@ -641,6 +641,36 @@ test('canonieke app deelt uitsluitend opgeslagen openbare EUR-koershistorie met 
   assert.equal('quantity' in payload, false);
 });
 
+test('een verouderde lokale bronkoers wordt niet opnieuw naar de gedeelde cache gepubliceerd', async () => {
+  let calls = 0;
+  const now = Date.parse('2026-08-03T12:00:00Z');
+  const storage = new MemoryStorage({
+    vermogen_livehist_v2: JSON.stringify({
+      OLD: {
+        at: now - 60_000,
+        quoteAt: now - 5 * 24 * 60 * 60 * 1000,
+        points: [['2026-07-29', 88]],
+        src: 'alpha',
+        verified: true,
+      },
+    }),
+  });
+  const rt = createRuntime(FILES, {
+    storage,
+    now,
+    fetchImpl: async () => { calls++; throw new Error('verouderde koers mag niet worden gepubliceerd'); },
+  });
+  rt.evaluate(`
+    location.protocol = 'https:';
+    registerAsset({ id: 'OLD', name: 'Oude koers', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(88), new Array(HISTORY_DAYS).fill(false));
+  `);
+
+  const result = await rt.evaluate(`seedHostedMarketCacheFromStoredHistory()`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { published: [], failed: [] });
+  assert.equal(calls, 0);
+});
+
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {
   const rt = createRuntime(['js/data.js', 'js/catalog.js', 'js/importer.js']);
 

@@ -24,6 +24,7 @@ const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
 const MISSING_STOCK_RETRY_MS = 60 * 60 * 1000;
 const STOCK_RATE_LIMIT_RETRY_MS = 6 * 60 * 60 * 1000;
+const SHARED_STOCK_MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 const AUTO_STOCK_BATCH_SIZE = 10;
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 const MAX_IMPORT_TRANSACTIONS = 25000;
@@ -1718,10 +1719,12 @@ async function seedHostedMarketCacheFromStoredHistory(assetIds = null) {
   const store = loadLiveHistory();
   let symMap;
   try { symMap = JSON.parse(localStorage.getItem(YAHOO_MAP_KEY)) || {}; } catch (error) { symMap = {}; }
+  const now = Date.now();
   const candidates = ASSETS.filter(asset => asset.type !== 'Crypto'
     && (!selectedIds || selectedIds.has(asset.id))
     && store[asset.id]?.verified !== false
     && store[asset.id]?.spotOnly !== true
+    && validRefreshTimestamp(store[asset.id]?.quoteAt) >= now - SHARED_STOCK_MAX_AGE_MS
     && Array.isArray(store[asset.id]?.points)
     && store[asset.id].points.length);
 

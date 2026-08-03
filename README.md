@@ -99,7 +99,7 @@ De scripts zijn klassieke browserscripts en delen bewust één globale runtime. 
 
 ## Testen en deployment
 
-`npm run check` voert 85 unit-/regressietests en de publieke-runtimecontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload inclusief doelallocatie, veilige DCA-migratie, datumvaste marktdata, koersactualiteit, toekomstige boekingen, preview zonder mutatie, brokerimports, providerlimieten, de strikt begrensde gedeelde marktcache en de lokale koersbrug, XIRR, feature-specifieke waarnemingsgrenzen, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend allowlistbestand, gevolgd privépaddata, een ontbrekende Sites-buildcheck of ontbrekende serverheaders.
+`npm run check` voert 88 unit-/regressietests en de publieke-runtimecontrole uit. De tests dekken onder meer boekhoudkundige invarianties, de canonieke automatische-backuppayload inclusief doelallocatie, veilige DCA-migratie, datumvaste marktdata, koersactualiteit, toekomstige boekingen, preview zonder mutatie, brokerimports, providerlimieten, de strikt begrensde gedeelde marktcache en de lokale koersbrug, XIRR, feature-specifieke waarnemingsgrenzen, gezamenlijke koerssampling, cashweging en expliciet ledgerhergebruik. De controle faalt bij onder meer een syntaxfout, cacheversiemismatch, ontbrekend allowlistbestand, gevolgd privépaddata, een ontbrekende Sites-buildcheck of ontbrekende serverheaders.
 
 Installeer voor een lokale browsermatrix één keer de browsers en draai daarna alle gebruikersflows:
 
