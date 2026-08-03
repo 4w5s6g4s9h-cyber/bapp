@@ -390,48 +390,42 @@ test('een persoonlijke Alpha Vantage-sleutel blijft een optionele lokale overrid
   assert.equal(rt.evaluate(`Boolean(alphaVantageApiKey())`), false);
 });
 
-test('canonieke HTTPS-app gebruikt één kortstondige sleutel zonder lokale opslag', async () => {
+test('canonieke HTTPS-app gebruikt eerst de afgeschermde Alpha-serverroute', async () => {
   const calls = [];
   const rt = createRuntime(FILES, {
     fetchImpl: async (url, options) => {
       const target = String(url);
       calls.push(target);
-      if (target === '/api/alpha-session') {
+      if (target.startsWith('/api/alpha-vantage?')) {
         assert.equal(options.credentials, 'same-origin');
         return {
           ok: true,
           headers: { get: () => 'application/json' },
-          json: async () => ({ apiKey: 'SESSIONKEY123' }),
-        };
-      }
-      assert.match(target, /^https:\/\/www\.alphavantage\.co\/query\?/);
-      assert.match(target, /apikey=SESSIONKEY123/);
-      assert.equal(options.credentials, 'omit');
-      return {
-        ok: true,
-        headers: { get: () => 'application/json' },
-        json: async () => ({
-          'Time Series (Daily)': {
-            '2026-08-01': { '4. close': '101.25' },
+          json: async () => ({
+            'Time Series (Daily)': {
+              '2026-08-01': { '4. close': '101.25' },
             '2026-07-31': { '4. close': '100.50' },
           },
-        }),
-      };
+          }),
+        };
+      }
+      throw new Error(`Onverwachte providercall: ${target}`);
     },
   });
   rt.evaluate(`location.protocol = 'https:'`);
 
   const result = await rt.evaluate(`Promise.all([fetchAlphaVantageChart('MSFT'), fetchAlphaVantageChart('TSLA')])`);
 
-  assert.equal(calls.filter(call => call === '/api/alpha-session').length, 1);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.filter(call => call.startsWith('/api/alpha-vantage?')).length, 2);
+  assert.equal(calls.some(call => call === '/api/alpha-session'), false);
+  assert.equal(calls.some(call => call.startsWith('https://www.alphavantage.co/query?')), false);
   assert.equal(result[0].source, 'alpha');
   assert.equal(result[0].currency, 'USD');
   assert.equal(result[0].points.length, 2);
   assert.equal(rt.storage.getItem('vermogen_alpha_vantage_key_v1'), null);
 });
 
-test('canonieke aandelenverversing probeert Alpha direct en voorkomt een providerstorm', async () => {
+test('canonieke aandelenverversing gebruikt de sleutelvrije marktbrug vóór Alpha', async () => {
   const calls = [];
   const response = body => ({
     ok: true,
@@ -442,8 +436,41 @@ test('canonieke aandelenverversing probeert Alpha direct en voorkomt een provide
     fetchImpl: async (url) => {
       const target = String(url);
       calls.push(target);
-      if (target === '/api/alpha-session') return response({ apiKey: 'SESSIONKEY123' });
-      if (target.startsWith('https://www.alphavantage.co/query?')) {
+      if (target.startsWith('/api/market-chart?symbol=DEMO.DE')) {
+        return response({ chart: { result: [{
+          timestamp: [1785456000, 1785542400],
+          indicators: { quote: [{ close: [100.50, 101.25] }] },
+          meta: { currency: 'EUR', shortName: 'Demo', regularMarketPrice: 101.25, regularMarketTime: 1785542400 },
+        }] } });
+      }
+      throw new Error(`Onverwachte providercall: ${target}`);
+    },
+  });
+  rt.evaluate(`
+    location.protocol = 'https:';
+    registerAsset({ id: 'DEMO', name: 'Demo', type: 'ETF', yahoo: 'DEMO.DE' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
+  `);
+
+  const result = await rt.evaluate(`fetchStockHistory(null, ['DEMO'])`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result.updated)), ['DEMO']);
+  assert.deepEqual(calls, ['/api/market-chart?symbol=DEMO.DE']);
+});
+
+test('canonieke aandelenverversing gebruikt Alpha alleen na een mislukte marktbrug', async () => {
+  const calls = [];
+  const response = (body, ok = true) => ({
+    ok,
+    headers: { get: () => 'application/json' },
+    json: async () => body,
+  });
+  const rt = createRuntime(FILES, {
+    fetchImpl: async (url, options) => {
+      const target = String(url);
+      calls.push(target);
+      if (target.startsWith('/api/market-chart?')) return response({ error: 'niet beschikbaar' }, false);
+      if (target.startsWith('/api/alpha-vantage?')) {
+        assert.equal(options.credentials, 'same-origin');
         return response({ 'Time Series (Daily)': {
           '2026-08-01': { '4. close': '101.25' },
           '2026-07-31': { '4. close': '100.50' },
@@ -460,9 +487,42 @@ test('canonieke aandelenverversing probeert Alpha direct en voorkomt een provide
   const result = await rt.evaluate(`fetchStockHistory(null, ['DEMO'])`);
 
   assert.deepEqual(JSON.parse(JSON.stringify(result.updated)), ['DEMO']);
-  assert.equal(calls.filter(call => call === '/api/alpha-session').length, 1);
-  assert.equal(calls.filter(call => call.startsWith('https://www.alphavantage.co/query?')).length, 1);
-  assert.equal(calls.some(call => call.startsWith('/api/market-chart')), false);
+  assert.equal(calls[0], '/api/market-chart?symbol=DEMO.DE');
+  assert.match(calls[1], /^\/api\/alpha-vantage\?/);
+  assert.equal(calls.some(call => call === '/api/alpha-session'), false);
+});
+
+test('kortstondige Alpha-sessie blijft alleen als laatste noodroute beschikbaar', async () => {
+  const calls = [];
+  const response = (body, ok = true) => ({
+    ok,
+    headers: { get: () => 'application/json' },
+    json: async () => body,
+  });
+  const rt = createRuntime(FILES, {
+    fetchImpl: async (url) => {
+      const target = String(url);
+      calls.push(target);
+      if (target.startsWith('/api/alpha-vantage?')) return response({ error: 'tijdelijk niet beschikbaar' }, false);
+      if (target === '/api/alpha-session') return response({ apiKey: 'SESSIONKEY123' });
+      if (target.startsWith('https://www.alphavantage.co/query?')) {
+        return response({ 'Time Series (Daily)': {
+          '2026-08-01': { '4. close': '101.25' },
+          '2026-07-31': { '4. close': '100.50' },
+        } });
+      }
+      throw new Error(`Onverwachte providercall: ${target}`);
+    },
+  });
+  rt.evaluate(`location.protocol = 'https:'`);
+
+  const result = await rt.evaluate(`fetchAlphaVantageChart('MSFT')`);
+
+  assert.equal(result.source, 'alpha');
+  assert.match(calls[0], /^\/api\/alpha-vantage\?/);
+  assert.equal(calls[1], '/api/alpha-session');
+  assert.match(calls[2], /^https:\/\/www\.alphavantage\.co\/query\?/);
+  assert.equal(rt.storage.getItem('vermogen_alpha_vantage_key_v1'), null);
 });
 
 test('een Alpha-daglimiet stopt extra Alpha-calls en plant een zesuursherpoging', async () => {
@@ -535,7 +595,7 @@ test('nieuwe koersrouter probeert crypto en aandelen meteen opnieuw zonder een o
   assert.equal(rt.evaluate('loadPriceRefreshMeta().cryptoAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
-  assert.equal(storage.getItem('vermogen_price_routing_v6'), 'enabled');
+  assert.equal(storage.getItem('vermogen_price_routing_v7'), 'enabled');
 });
 
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {

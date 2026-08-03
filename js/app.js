@@ -2078,7 +2078,7 @@ async function renderLocalBridgeStatus() {
   if (!holder) return;
   if (!localPriceBridgeEnabled()) {
     holder.textContent = hostedAlphaVantageProxyEnabled()
-      ? '✅ Automatische online koersroute actief · afgeschermde Alpha Vantage-sessie met Yahoo/Nasdaq-fallback.'
+      ? '✅ Automatische online koersroute actief · Yahoo/Nasdaq met afgeschermde Alpha Vantage-fallback.'
       : 'Lokale koersbrug niet actief; voeg eventueel een persoonlijke Alpha Vantage-sleutel toe.';
     return;
   }
