@@ -1535,9 +1535,10 @@ function exportBackup(txs) {
 }
 
 /* ============================================================
-   Aandelen/ETF-koershistorie. De canonieke privé-app vraagt een kortstondige
-   Alpha Vantage-sessie op en bewaart de sleutel uitsluitend in het geheugen.
-   Lokaal blijft een persoonlijke sleutel of de Yahoo/Nasdaq-brug beschikbaar.
+   Aandelen/ETF-koershistorie. De canonieke privé-app gebruikt eerst de
+   afgeschermde Yahoo/Nasdaq-brug en daarna de Alpha Vantage-serverroute.
+   Een kortstondige sessiesleutel in het geheugen is de laatste uitwijkroute.
+   Lokaal blijft een persoonlijke sleutel of de loopback-koersbrug beschikbaar.
    Generieke publieke CORS-proxy's blijven bewust uitgesloten.
    ============================================================ */
 const YAHOO_MAP_KEY = 'vermogen_yahoo_v1'; // gevonden symbolen cachen
