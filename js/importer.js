@@ -18,7 +18,7 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v4';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v5';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -114,7 +114,7 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 36 activeert de server-side Yahoo/Nasdaq/Alpha-router. Laat
+ * Release 38 activeert de automatische private Alpha-browsersessie. Laat
  * bestaande browsers eenmalig meteen opnieuw proberen, zonder een expliciete
  * netwerk-opt-out te overschrijven.
  */
@@ -1529,21 +1529,22 @@ function exportBackup(txs) {
 }
 
 /* ============================================================
-   Aandelen/ETF-koershistorie. Zonder eigen sleutel wordt Yahoo rechtstreeks
-   geprobeerd. Met een Alpha Vantage-sleutel krijgt die CORS-vriendelijke
-   browserroute voorrang en blijft Yahoo de beste-effort fallback.
+   Aandelen/ETF-koershistorie. De canonieke privé-app vraagt een kortstondige
+   Alpha Vantage-sessie op en bewaart de sleutel uitsluitend in het geheugen.
+   Lokaal blijft een persoonlijke sleutel of de Yahoo/Nasdaq-brug beschikbaar.
    Generieke publieke CORS-proxy's blijven bewust uitgesloten.
    ============================================================ */
 const YAHOO_MAP_KEY = 'vermogen_yahoo_v1'; // gevonden symbolen cachen
 const ALPHA_VANTAGE_KEY = 'vermogen_alpha_vantage_key_v1';
 let alphaVantageRateLimited = false;
+let hostedAlphaSessionKeyPromise = null;
 
 function alphaVantageApiKey() {
   const key = String(localStorage.getItem(ALPHA_VANTAGE_KEY) || '').trim();
   return /^[A-Za-z0-9]{8,64}$/.test(key) ? key : '';
 }
 
-/** De canonieke HTTPS-app gebruikt een server-side providersleutel. */
+/** De canonieke HTTPS-app gebruikt een afgeschermde providersessie. */
 function hostedAlphaVantageProxyEnabled() {
   if (typeof location === 'undefined') return false;
   return String(location.protocol || '').toLowerCase() === 'https:';
@@ -1557,11 +1558,30 @@ function alphaVantageRouteAvailable() {
   return Boolean(alphaVantageApiKey() || hostedAlphaVantageProxyEnabled());
 }
 
+/**
+ * Vraagt de sleutel één keer per paginabezoek op via de privéroute. De sleutel
+ * wordt niet in localStorage, een back-up of de broncode vastgelegd.
+ */
+async function hostedAlphaVantageApiKey() {
+  if (!hostedAlphaVantageProxyEnabled()) return '';
+  if (!hostedAlphaSessionKeyPromise) {
+    hostedAlphaSessionKeyPromise = fetchJSONDirect('/api/alpha-session', 5000, 'same-origin')
+      .then(data => {
+        const key = String(data?.apiKey || '').trim();
+        return /^[A-Za-z0-9]{8,64}$/.test(key) ? key : '';
+      })
+      .catch(() => '');
+  }
+  const key = await hostedAlphaSessionKeyPromise;
+  if (!key) hostedAlphaSessionKeyPromise = null;
+  return key;
+}
+
 async function fetchAlphaVantageJSON(params) {
-  const key = alphaVantageApiKey();
   const query = Object.entries(params)
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
     .join('&');
+  const key = alphaVantageApiKey() || await hostedAlphaVantageApiKey();
   if (key) return fetchJSONDirect(`https://www.alphavantage.co/query?${query}&apikey=${encodeURIComponent(key)}`, 12000);
   if (hostedAlphaVantageProxyEnabled()) return fetchJSONDirect(`/api/alpha-vantage?${query}`, 12000, 'same-origin');
   return null;
@@ -1631,6 +1651,11 @@ const STOCK_SYMBOL_HINTS = Object.freeze({
   WTAI: 'WTAI.MI',
 });
 
+// Bedrijfs-/tickermigraties moeten ook een eerder opgeslagen symbool corrigeren.
+const STOCK_SYMBOL_MIGRATIONS = Object.freeze({
+  CONX: 'CNXX',
+});
+
 const LOCAL_PRICE_BRIDGE_ORIGIN = 'http://127.0.0.1:8643';
 
 function localPriceBridgeEnabled() {
@@ -1649,6 +1674,8 @@ async function probeLocalPriceBridge() {
 /** Bekende catalogus- of beursnotatie voor een geïmporteerde kale ticker. */
 function configuredStockSymbol(asset, symMap = {}) {
   if (!asset) return '';
+  const migrated = STOCK_SYMBOL_MIGRATIONS[asset.id];
+  if (migrated) return migrated;
   const direct = cleanDisplayText(asset.yahoo || symMap[asset.id] || '', 32).toUpperCase();
   if (direct) return direct;
   const catalogEntry = typeof CATALOG !== 'undefined' && Array.isArray(CATALOG)
@@ -1768,8 +1795,9 @@ async function fetchAlphaVantageChart(symbol) {
 }
 
 /**
- * Haalt gedateerde bronhistorie op voor aandelen/ETF's — beste-effort:
- * gebruikt met sleutel eerst Alpha Vantage en probeert anders Yahoo-beurzen.
+ * Haalt gedateerde bronhistorie op voor aandelen/ETF's — beste-effort.
+ * Online krijgt de directe Alpha-route voorrang en volgt maximaal één
+ * serverfallback; lokaal blijft de uitgebreidere Yahoo/Nasdaq-probe actief.
  */
 async function fetchStockHistory(onProgress, assetIds = null) {
   const selectedIds = Array.isArray(assetIds) ? assetIds.map(normalizeAssetId).filter(Boolean) : null;
@@ -1795,12 +1823,15 @@ async function fetchStockHistory(onProgress, assetIds = null) {
     const candidates = [...new Set(preferred ? [preferred, ...yahooCandidates(a.id)] : yahooCandidates(a.id))];
     let gotSym = preferred || a.id;
     let got = null;
-    if (localPriceBridgeEnabled() || hostedPriceBridgeEnabled()) {
+    if (localPriceBridgeEnabled()) {
       for (const sym of candidates) {
         got = await fetchYahooChart(sym);
         if (got) { gotSym = sym; break; }
       }
       if (!got && !alphaVantageRateLimited) got = await fetchAlphaVantageChart(gotSym);
+    } else if (hostedPriceBridgeEnabled()) {
+      got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
+      if (!got) got = await fetchYahooChart(gotSym);
     } else {
       got = alphaVantageRateLimited ? null : await fetchAlphaVantageChart(gotSym);
       if (!got) {

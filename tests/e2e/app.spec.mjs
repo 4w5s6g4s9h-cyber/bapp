@@ -538,13 +538,13 @@ for (const schemaVersion of [2, 3, 4]) {
 test('service-worker bestuurt de app en ruimt de tijdelijke update-URL op', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Cache-updatepad wordt één keer in Chromium afgedekt.');
   const monitor = runtimeMonitor(page);
-  await page.goto('/?__app_update=vermogen-v37');
+  await page.goto('/?__app_update=vermogen-v38');
   await expect(page).not.toHaveURL(/__app_update/);
   const cacheNames = await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v37');
+  expect(cacheNames).toContain('vermogen-v38');
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.locator('#empty-overlay')).toBeVisible();

@@ -41,6 +41,8 @@ Versie 31 maakt Codex Sites de canonieke, private productieomgeving en herstelt 
 
 Versie 34 maakt de interface daadwerkelijk responsief in plaats van alleen smaller. Onder 760 px gebruikt de hoofdinhoud de volledige viewport en verandert de zijbalk in een vaste, aanraakvriendelijke ondernavigatie. KPI’s, formulieren, modals, analysetabs en meldingen krijgen compacte mobiele afmetingen en veilige ruimte voor schermranden en browserbalken; brede financiële tabellen scrollen binnen hun kaart zonder de pagina zelf te verbreden. Een afzonderlijke browserflow bewaakt dit in Chromium, Firefox en WebKit.
 
+Versie 38 herstelt de automatische aandelenkoersen na een productiebevinding: de Sites-runtime kon Yahoo, Nasdaq en Alpha Vantage zelf niet uitgaand bereiken, terwijl browsercalls naar Alpha Vantage wel zijn toegestaan. De private app vraagt daarom één niet-cachebare providersessie op en bewaart de sleutel alleen in het paginageheugen; daarna krijgt iedere asset één directe Alpha-call en hooguit één serverfallback. Dit voorkomt de eerdere requeststorm, forceert voor bestaande browsers één onmiddellijke herpoging en hernoemt de verouderde ticker `CONX` automatisch naar `CNXX`. De sleutel blijft buiten lokale opslag, back-ups, clientcode en Git, maar iedere geauthenticeerde gebruiker van de private site kan de tijdelijke sessie technisch inspecteren; eigenaarstoegang blijft daarom een harde aanname.
+
 ## Hoofddoel en expliciete aannames
 
 Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:

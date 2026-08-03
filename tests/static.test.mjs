@@ -78,6 +78,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.doesNotMatch(importer, /corsproxy|allorigins|codetabs/i);
   assert.doesNotMatch(importer, /BUILTIN_ALPHA_VANTAGE_KEY/);
   assert.match(importer, /\/api\/alpha-vantage/);
+  assert.match(importer, /\/api\/alpha-session/);
   assert.match(importer, /hostedAlphaVantageProxyEnabled/);
 
   const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
@@ -97,6 +98,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/);
   assert.match(worker, /getTrackerAssetResponse\(url\.pathname, request\.method\)/);
   assert.match(worker, /handleAlphaVantageRequest\(request, env\)/);
+  assert.match(worker, /handleAlphaSessionRequest\(request, env\)/);
   assert.match(worker, /handleMarketChartRequest\(request\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
 
@@ -104,6 +106,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(alphaRoute, /ALPHA_VANTAGE_API_KEY/);
   assert.match(alphaRoute, /TIME_SERIES_DAILY/);
   assert.match(alphaRoute, /SYMBOL_SEARCH/);
+  assert.match(alphaRoute, /handleAlphaSessionRequest/);
+  assert.match(alphaRoute, /private, no-store, max-age=0/);
   assert.match(alphaRoute, /Cache-Control["']:\s*["']no-store/);
   assert.doesNotMatch(alphaRoute, /ALPHA_VANTAGE_API_KEY\s*=\s*["'][A-Za-z0-9]{8,64}["']/);
 
