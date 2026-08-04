@@ -2654,6 +2654,7 @@ try {
   $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${networkConsentEnabled() ? 'aan' : 'uit'}`;
   initLivePrices()
     .catch(error => savePriceRefreshMeta({ completedAt: Date.now(), lastError: cleanDisplayText(error?.message || 'Startverversing mislukt.', 160) }))
+    .finally(() => seedHostedMarketCacheFromStoredHistory().catch(() => ({ published: [], failed: [] })))
     .finally(() => syncAutoRefreshTimer());
   runAlertCheck(false);
 } catch (e) {

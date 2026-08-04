@@ -464,7 +464,7 @@ test('mobiele lay-out gebruikt de volle breedte, een ondernavigatie en bereikbar
   await expect(page.locator('.sidebar')).toHaveCSS('position', 'fixed');
   await expect(page.locator('.nav')).toHaveCSS('flex-direction', 'row');
   await expect(page.locator('#btn-new-tx')).toBeInViewport();
-  await expect(page.locator('#app-version')).toHaveText('v42');
+  await expect(page.locator('#app-version')).toHaveText('v43');
   await expect(page.locator('#app-version')).toBeInViewport();
   await expect(page.locator('.kpi-hero')).toBeInViewport();
   await expect(page.locator('[data-view="dashboard"]')).toBeInViewport();
@@ -540,13 +540,13 @@ for (const schemaVersion of [2, 3, 4]) {
 test('service-worker bestuurt de app en ruimt de tijdelijke update-URL op', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Cache-updatepad wordt één keer in Chromium afgedekt.');
   const monitor = runtimeMonitor(page);
-  await page.goto('/?__app_update=vermogen-v42');
+  await page.goto('/?__app_update=vermogen-v43');
   await expect(page).not.toHaveURL(/__app_update/);
   const cacheNames = await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v42');
+  expect(cacheNames).toContain('vermogen-v43');
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.locator('#empty-overlay')).toBeVisible();

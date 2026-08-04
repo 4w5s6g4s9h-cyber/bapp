@@ -454,7 +454,7 @@ test('canonieke aandelenverversing gebruikt de sleutelvrije marktbrug vóór Alp
   const result = await rt.evaluate(`fetchStockHistory(null, ['DEMO'])`);
 
   assert.deepEqual(JSON.parse(JSON.stringify(result.updated)), ['DEMO']);
-  assert.deepEqual(calls, ['/api/market-chart?symbol=DEMO.DE']);
+  assert.deepEqual(calls, ['/api/market-chart?symbol=DEMO.DE', '/api/market-chart']);
 });
 
 test('canonieke aandelenverversing gebruikt Alpha alleen na een mislukte marktbrug', async () => {
@@ -595,7 +595,80 @@ test('nieuwe koersrouter probeert crypto en aandelen meteen opnieuw zonder een o
   assert.equal(rt.evaluate('loadPriceRefreshMeta().cryptoAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().stockAttemptAt'), 0);
   assert.equal(rt.evaluate('loadPriceRefreshMeta().lastError'), '');
-  assert.equal(storage.getItem('vermogen_price_routing_v8'), 'enabled');
+  assert.equal(storage.getItem('vermogen_price_routing_v9'), 'enabled');
+});
+
+test('canonieke app deelt uitsluitend opgeslagen openbare EUR-koershistorie met de eigen marktcache', async () => {
+  const calls = [];
+  const storage = new MemoryStorage({
+    vermogen_livehist_v2: JSON.stringify({
+      DEMO: {
+        at: Date.parse('2026-08-02T13:00:00Z'),
+        quoteAt: Date.parse('2026-08-02T12:00:00Z'),
+        points: [['2026-08-01', 100.5], ['2026-08-02', 101.25]],
+        src: 'alpha',
+        verified: true,
+      },
+    }),
+  });
+  const rt = createRuntime(FILES, {
+    storage,
+    now: '2026-08-03T12:00:00Z',
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      return { ok: true, status: 204, headers: { get: () => '' } };
+    },
+  });
+  rt.evaluate(`
+    location.protocol = 'https:';
+    registerAsset({ id: 'DEMO', name: 'Demo ETF', type: 'ETF', yahoo: 'DEMO.DE' }, new Array(HISTORY_DAYS).fill(100), new Array(HISTORY_DAYS).fill(false));
+  `);
+
+  const result = await rt.evaluate(`seedHostedMarketCacheFromStoredHistory()`);
+  const payload = JSON.parse(calls[0].options.body);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { published: ['DEMO'], failed: [] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/market-chart');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.equal(calls[0].options.credentials, 'same-origin');
+  assert.deepEqual(Object.keys(payload).sort(), ['currency', 'name', 'points', 'quoteAt', 'source', 'symbol']);
+  assert.equal(payload.symbol, 'DEMO.DE');
+  assert.equal(payload.currency, 'EUR');
+  assert.equal(payload.source, 'alpha');
+  assert.deepEqual(payload.points.map(point => point[1]), [100.5, 101.25]);
+  assert.equal('transactions' in payload, false);
+  assert.equal('quantity' in payload, false);
+});
+
+test('een verouderde lokale bronkoers wordt niet opnieuw naar de gedeelde cache gepubliceerd', async () => {
+  let calls = 0;
+  const now = Date.parse('2026-08-03T12:00:00Z');
+  const storage = new MemoryStorage({
+    vermogen_livehist_v2: JSON.stringify({
+      OLD: {
+        at: now - 60_000,
+        quoteAt: now - 5 * 24 * 60 * 60 * 1000,
+        points: [['2026-07-29', 88]],
+        src: 'alpha',
+        verified: true,
+      },
+    }),
+  });
+  const rt = createRuntime(FILES, {
+    storage,
+    now,
+    fetchImpl: async () => { calls++; throw new Error('verouderde koers mag niet worden gepubliceerd'); },
+  });
+  rt.evaluate(`
+    location.protocol = 'https:';
+    registerAsset({ id: 'OLD', name: 'Oude koers', type: 'Aandeel' }, new Array(HISTORY_DAYS).fill(88), new Array(HISTORY_DAYS).fill(false));
+  `);
+
+  const result = await rt.evaluate(`seedHostedMarketCacheFromStoredHistory()`);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { published: [], failed: [] });
+  assert.equal(calls, 0);
 });
 
 test('geïmporteerde ETF-tickers krijgen de beursnotatie uit catalogus of hint', () => {

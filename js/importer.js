@@ -18,12 +18,13 @@ const SUPPORTED_BACKUP_SCHEMA_VERSIONS = new Set([2, 3, BACKUP_SCHEMA_VERSION]);
 const NETWORK_CONSENT_KEY = 'vermogen_network_consent_v1';
 const AUTO_REFRESH_KEY = 'vermogen_auto_refresh_v1';
 const PRICE_RUNTIME_DEFAULTS_KEY = 'vermogen_price_runtime_defaults_v1';
-const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v8';
+const PRICE_ROUTING_VERSION_KEY = 'vermogen_price_routing_v9';
 const PRICE_REFRESH_META_KEY = 'vermogen_price_refresh_meta_v1';
 const CRYPTO_AUTO_REFRESH_MS = 60 * 60 * 1000;
 const STOCK_AUTO_REFRESH_MS = 24 * 60 * 60 * 1000;
 const MISSING_STOCK_RETRY_MS = 60 * 60 * 1000;
 const STOCK_RATE_LIMIT_RETRY_MS = 6 * 60 * 60 * 1000;
+const SHARED_STOCK_MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
 const AUTO_STOCK_BATCH_SIZE = 10;
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 const MAX_IMPORT_TRANSACTIONS = 25000;
@@ -114,10 +115,9 @@ function initializePriceRuntimeDefaults() {
 initializePriceRuntimeDefaults();
 
 /**
- * Release 42 laat de marktbrug eerst Yahoo's compacte dagroute proberen en
- * deelt geslaagde resultaten via de servercache. Laat bestaande browsers deze
- * herstelde route eenmalig meteen opnieuw proberen, zonder een expliciete
- * netwerk-opt-out te overschrijven.
+ * Release 43 deelt reeds geverifieerde openbare marktkoersen via de eigen
+ * servercache. Laat bestaande browsers deze route eenmalig meteen opnieuw
+ * proberen, zonder een expliciete netwerk-opt-out te overschrijven.
  */
 function initializePriceRoutingVersion() {
   try {
@@ -1707,6 +1707,67 @@ function configuredStockSymbol(asset, symMap = {}) {
   return suffix ? `${asset.id}${suffix}` : asset.id;
 }
 
+/**
+ * Publiceert uitsluitend een al geverifieerde ticker, naam en EUR-koersreeks
+ * naar de eigen privé-app. Portefeuille, aantallen en transacties verlaten de
+ * browser niet. Zo kan een tweede browser dezelfde openbare dagdata gebruiken
+ * wanneer een externe provider de hostingroute tijdelijk blokkeert.
+ */
+async function seedHostedMarketCacheFromStoredHistory(assetIds = null) {
+  if (!networkConsentEnabled() || !hostedPriceBridgeEnabled()) return { published: [], failed: [] };
+  const selectedIds = Array.isArray(assetIds) ? new Set(assetIds.map(normalizeAssetId).filter(Boolean)) : null;
+  const store = loadLiveHistory();
+  let symMap;
+  try { symMap = JSON.parse(localStorage.getItem(YAHOO_MAP_KEY)) || {}; } catch (error) { symMap = {}; }
+  const now = Date.now();
+  const candidates = ASSETS.filter(asset => asset.type !== 'Crypto'
+    && (!selectedIds || selectedIds.has(asset.id))
+    && store[asset.id]?.verified !== false
+    && store[asset.id]?.spotOnly !== true
+    && validRefreshTimestamp(store[asset.id]?.quoteAt) >= now - SHARED_STOCK_MAX_AGE_MS
+    && Array.isArray(store[asset.id]?.points)
+    && store[asset.id].points.length);
+
+  const results = await Promise.all(candidates.map(async asset => {
+    const entry = store[asset.id];
+    const points = entry.points
+      .map(point => [localDateFromKey(point?.[0])?.getTime(), Number(point?.[1])])
+      .filter(([timestamp, price]) => Number.isFinite(timestamp) && Number.isFinite(price) && price > 0 && price < 1e9)
+      .slice(-2000);
+    const quoteAt = validRefreshTimestamp(entry.quoteAt) || points.at(-1)?.[0] || 0;
+    const source = ['alpha', 'yahoo', 'nasdaq'].includes(entry.src) ? entry.src : 'yahoo';
+    if (!points.length || !quoteAt) return { id: asset.id, ok: false };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch('/api/market-chart', {
+        method: 'POST',
+        credentials: 'same-origin',
+        referrerPolicy: 'same-origin',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: configuredStockSymbol(asset, symMap),
+          currency: 'EUR',
+          name: cleanDisplayText(asset.name || asset.id, 80),
+          source,
+          quoteAt,
+          points,
+        }),
+      });
+      return { id: asset.id, ok: response.ok };
+    } catch (error) {
+      return { id: asset.id, ok: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  return {
+    published: results.filter(result => result.ok).map(result => result.id),
+    failed: results.filter(result => !result.ok).map(result => result.id),
+  };
+}
+
 async function fetchYahooChart(symbol) {
   if (!networkConsentEnabled() || typeof symbol !== 'string' || symbol.length > 32) return null;
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d`;
@@ -1745,7 +1806,7 @@ async function fetchYahooChart(symbol) {
     points,
     currency,
     name,
-    source: data?._vermogenSource === 'nasdaq' ? 'nasdaq' : 'yahoo',
+    source: ['alpha', 'yahoo', 'nasdaq'].includes(data?._vermogenSource) ? data._vermogenSource : 'yahoo',
     quotePrice: Number.isFinite(quotePrice) && quotePrice > 0 && quotePrice < 1e9 ? quotePrice : null,
     quoteAt,
   };
@@ -1887,6 +1948,7 @@ async function fetchStockHistory(onProgress, assetIds = null) {
   }
   try { commitStorage({ [YAHOO_MAP_KEY]: JSON.stringify(symMap), [LIVEHIST_KEY]: JSON.stringify(store) }); }
   catch (e) { return { ok: false, updated: [], failed: wanted.map(a => a.id), rateLimited: alphaVantageRateLimited, error: 'Opslaan van koersdata mislukt.' }; }
+  if (updated.length) await seedHostedMarketCacheFromStoredHistory(updated);
   applyLiveHistory();
   if (onProgress) onProgress(wanted.length, wanted.length, null);
   return { ok: updated.length > 0, updated, failed, rateLimited: alphaVantageRateLimited };
