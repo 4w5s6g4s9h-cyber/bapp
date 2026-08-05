@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 
 const BASE_ORIGIN = 'http://127.0.0.1:4175';
 // Uit sw.js afgeleid, zodat een versiebump deze verwachting niet hoeft te raken.
-const APP_VERSION = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8').match(/const CACHE = 'vermogen-v(\d+)'/)[1];
+const APP_CACHE = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8').match(/const CACHE = '(vermogen-v(\d+))'/);
+const APP_VERSION = APP_CACHE[2];
+const APP_CACHE_NAME = APP_CACHE[1];
 const FILE_APP_URL = new URL('../../index.html', import.meta.url).href;
 const HISTORY_DAYS = 1095;
 const ALLOWED_PRICE_ORIGINS = new Set([
@@ -543,13 +545,13 @@ for (const schemaVersion of [2, 3, 4]) {
 test('service-worker bestuurt de app en ruimt de tijdelijke update-URL op', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Cache-updatepad wordt één keer in Chromium afgedekt.');
   const monitor = runtimeMonitor(page);
-  await page.goto('/?__app_update=vermogen-v43');
+  await page.goto(`/?__app_update=${APP_CACHE_NAME}`);
   await expect(page).not.toHaveURL(/__app_update/);
   const cacheNames = await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     return caches.keys();
   });
-  expect(cacheNames).toContain('vermogen-v43');
+  expect(cacheNames).toContain(APP_CACHE_NAME);
   await page.reload();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.locator('#empty-overlay')).toBeVisible();
