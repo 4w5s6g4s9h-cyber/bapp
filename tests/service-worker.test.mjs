@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+// Uit de bron afgeleid: deze tests gaan over het onderscheid tussen de huidige
+// en een oudere appcache, niet over een specifiek versienummer.
+const CURRENT_CACHE = source.match(/const CACHE = '([^']+)'/)?.[1];
+assert.match(CURRENT_CACHE ?? '', /^vermogen-v\d+$/);
 
 function serviceWorkerRuntime(initialCaches) {
   const listeners = new Map();
@@ -61,19 +65,19 @@ function serviceWorkerRuntime(initialCaches) {
 }
 
 test('service-worker herlaadt bestaande tabs zelf wanneer een oudere appcache bestaat', async () => {
-  const runtime = serviceWorkerRuntime(['vermogen-v20', 'vermogen-v43']);
+  const runtime = serviceWorkerRuntime(['vermogen-v20', CURRENT_CACHE]);
   await runtime.activate();
 
-  assert.deepEqual(runtime.cacheNames, ['vermogen-v43']);
+  assert.deepEqual(runtime.cacheNames, [CURRENT_CACHE]);
   assert.equal(runtime.matchAllCalls, 1);
   assert.equal(runtime.navigations.length, 1);
   const navigated = new URL(runtime.navigations[0]);
   assert.equal(navigated.searchParams.get('portfolio'), '1');
-  assert.equal(navigated.searchParams.get('__app_update'), 'vermogen-v43');
+  assert.equal(navigated.searchParams.get('__app_update'), CURRENT_CACHE);
 });
 
 test('service-worker onderbreekt een eerste installatie niet met een herlaad', async () => {
-  const runtime = serviceWorkerRuntime(['vermogen-v43']);
+  const runtime = serviceWorkerRuntime([CURRENT_CACHE]);
   await runtime.activate();
 
   assert.equal(runtime.matchAllCalls, 0);

@@ -1,12 +1,12 @@
-# Sites-productiehandboek
+# Productiehandboek
 
 ## Canonieke omgeving
 
-De enige ondersteunde productieomgeving is de private Codex Sites-app:
+De enige ondersteunde productieomgeving is de eigen Cloudflare Worker:
 
-<https://vermogen-tracker.stephan3007.chatgpt.site>
+<https://bapp.grandcappu.com>
 
-De hostinglaag bewaakt de toegang. De tracker blijft local-first: transacties, portefeuillestanden, instellingen en back-ups worden niet door de applicatieserver opgeslagen. Browseropslag is origin-gebonden; de Sites-app deelt daarom geen data met localhost, `file://` of de voormalige GitHub Pages-origin.
+Cloudflare Access bewaakt de toegang met een policy op één e-mailadres. De tracker blijft local-first: transacties, portefeuillestanden, instellingen en back-ups worden niet door de applicatieserver opgeslagen. Browseropslag is origin-gebonden; de productie-app deelt daarom geen data met localhost, `file://`, de voormalige Codex Sites-origin of de oude GitHub Pages-origin. Een verhuizing naar deze origin vraagt dus eenmalig een export en import van de JSON-back-up.
 
 ## Publicatieketen
 
@@ -17,7 +17,7 @@ Een productieversie moet aan alle volgende voorwaarden voldoen:
 3. De browsermatrix slaagt in Chromium, Firefox en WebKit.
 4. De reproduceerbare Sites-build slaagt en bevat exact de 17 goedgekeurde trackerbestanden.
 5. Het artifact bevat het Sites-serverentrypoint en de actuele hostingmetadata.
-6. Pas daarna wordt van dezelfde commit een opgeslagen Sites-versie gemaakt en privé gepubliceerd.
+6. Pas daarna wordt van dezelfde commit gepubliceerd: `npm run deploy` vanaf de gemergede commit, of de `Deploy`-workflow in GitHub Actions.
 
 Rechtstreeks publiceren vanuit een niet-gepushte werkmap is niet toegestaan. Tokens, tijdelijke publicatiearchieven en financiële exports horen nooit in Git of in blijvende configuratie.
 

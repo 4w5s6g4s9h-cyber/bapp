@@ -433,6 +433,10 @@ test('canonieke aandelenverversing gebruikt de sleutelvrije marktbrug vóór Alp
     json: async () => body,
   });
   const rt = createRuntime(FILES, {
+    // Vaste klok bij de tijdstempels hieronder: het seeden van de gedeelde
+    // cache slaat koersen buiten het vierdaagse actualiteitsvenster over, dus
+    // met de echte klok zou deze test na vier dagen vanzelf gaan falen.
+    now: '2026-08-01T18:00:00Z',
     fetchImpl: async (url) => {
       const target = String(url);
       calls.push(target);

@@ -1,6 +1,6 @@
 {
-  "name": "Vermogen — Beleggingen Tracker",
-  "short_name": "Vermogen",
+  "name": "Bapp — Beleggingen Tracker",
+  "short_name": "Bapp",
   "description": "Lokale beleggingstracker met cashledger, reconciliatie en transparante analyse in de browser",
   "start_url": ".",
   "display": "standalone",

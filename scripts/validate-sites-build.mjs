@@ -37,7 +37,7 @@ const serverBundle = await fs.readFile(path.join(distRoot, 'server', 'index.js')
 for (const file of PUBLIC_FILES) {
   assert.ok(serverBundle.includes(`"${file}"`), `Sites-serverbundel mist trackerbestand ${file}.`);
 }
-assert.match(serverBundle, /Vermogen — Beleggingen Tracker/, 'Sites-serverbundel mist de canonieke tracker-HTML.');
+assert.match(serverBundle, /Bapp — Beleggingen Tracker/, 'Sites-serverbundel mist de canonieke tracker-HTML.');
 assert.match(serverBundle, /vermogen-v\d+/, 'Sites-serverbundel mist de service-worker-cache-identiteit.');
 
 const artifactFiles = await listFiles(distRoot);

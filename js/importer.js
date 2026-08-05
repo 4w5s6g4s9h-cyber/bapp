@@ -1502,7 +1502,9 @@ function createBackupPayload(txs) {
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     meta: {
-      app: 'Vermogen', kind: 'vermogen-backup', exportedAt: new Date().toISOString(),
+      // `kind` blijft bewust op de oude waarde: het is het formaatkenmerk waarop
+      // restore bestaande backupbestanden herkent, niet de naam van de app.
+      app: 'Bapp', kind: 'vermogen-backup', exportedAt: new Date().toISOString(),
       gridStartDate: localDateKey(MARKET.dates[0]), gridEndDate: localDateKey(MARKET.dates[HISTORY_DAYS - 1]),
       note: 'Volledige lokale backup',
     },
@@ -1529,7 +1531,7 @@ function exportBackup(txs) {
   const url = URL.createObjectURL(blob);
   const el = document.createElement('a');
   el.href = url;
-  el.download = `vermogen-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  el.download = `bapp-backup-${new Date().toISOString().slice(0, 10)}.json`;
   el.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
