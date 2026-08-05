@@ -150,12 +150,12 @@ async function automaticBackupPermission(handle, request = false) {
 }
 
 function automaticBackupFileName() {
-  return cleanDisplayText(autoBackupState.handle?.name || 'vermogen-automatische-backup.json', 120);
+  return cleanDisplayText(autoBackupState.handle?.name || 'bapp-automatische-backup.json', 120);
 }
 
 function automaticBackupSnapshotName() {
   const date = autoBackupState.lastWrittenAt ? new Date(autoBackupState.lastWrittenAt).toISOString().slice(0, 10) : 'JJJJ-MM-DD';
-  return `vermogen-automatische-backup-${date}.json`;
+  return `bapp-automatische-backup-${date}.json`;
 }
 
 function setAutomaticBackupIdentity({ kind, name, location, updated }) {
@@ -365,8 +365,8 @@ async function connectAutomaticBackup() {
   }
   try {
     const handle = await window.showSaveFilePicker({
-      suggestedName: 'vermogen-automatische-backup.json',
-      types: [{ description: 'Vermogen JSON-back-up', accept: { 'application/json': ['.json'] } }],
+      suggestedName: 'bapp-automatische-backup.json',
+      types: [{ description: 'Bapp JSON-back-up', accept: { 'application/json': ['.json'] } }],
     });
     await storeAutomaticBackupHandle(handle);
     autoBackupState.handle = handle;
@@ -401,7 +401,7 @@ async function downloadAutomaticBackupSnapshot() {
     const url = URL.createObjectURL(blob);
     const el = document.createElement('a');
     el.href = url;
-    el.download = `vermogen-automatische-backup-${new Date(snapshot.writtenAt || Date.now()).toISOString().slice(0, 10)}.json`;
+    el.download = `bapp-automatische-backup-${new Date(snapshot.writtenAt || Date.now()).toISOString().slice(0, 10)}.json`;
     el.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     return true;

@@ -1,5 +1,5 @@
 {
-  "name": "vermogen-tracker",
+  "name": "bapp",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:chromium": "playwright test --project=chromium",
+    "deploy": "npm run build:sites:artifact && node scripts/prepare-worker-deploy.mjs && wrangler deploy",
+    "deploy:dry-run": "npm run build:sites:artifact && node scripts/prepare-worker-deploy.mjs && wrangler deploy --dry-run",
     "validate:public": "node scripts/validate-public-build.mjs",
     "validate:sites": "node scripts/validate-sites-build.mjs",
     "build:public": "node scripts/prepare-public-build.mjs",

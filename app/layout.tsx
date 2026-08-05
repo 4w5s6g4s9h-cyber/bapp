@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  applicationName: "Vermogen",
-  title: "Vermogen — Beleggingen Tracker",
+  applicationName: "Bapp",
+  title: "Bapp — Beleggingen Tracker",
   description: "Lokale beleggingstracker met cashledger, reconciliatie en transparante analyse in de browser.",
   referrer: "no-referrer",
   robots: {

@@ -1,12 +1,14 @@
-# Vermogen — private beleggingstracker
+# Bapp — private beleggingstracker
 
-Vermogen is een lokale browserapp voor het importeren en analyseren van een eigen portefeuille. De officiële app draait privé op [Codex Sites](https://vermogen-tracker.stephan3007.chatgpt.site); de hosting bewaakt de toegang, maar de tracker zelf heeft geen account, applicatiedatabase of cloudsynchronisatie. Portfoliodata blijft in `localStorage` van deze ene origin. De ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
+Bapp (kort voor beleggingsapp) is een lokale browserapp voor het importeren en analyseren van een eigen portefeuille. De officiële app draait privé op [bapp.grandcappu.com](https://bapp.grandcappu.com), een eigen Cloudflare Worker achter Cloudflare Access; de hosting bewaakt de toegang, maar de tracker zelf heeft geen account, applicatiedatabase of cloudsynchronisatie. Portfoliodata blijft in `localStorage` van deze ene origin. De ingebouwde koersbronnen worden standaard automatisch gebruikt zolang de app open is en kunnen bij Instellingen worden uitgezet.
 
 > Historische analyse en scenarioverkenning, geen beleggingsadvies. Gereconstrueerde koersen worden alleen voor visualisatie gebruikt; iedere analyse heeft een eigen minimum aan werkelijk waargenomen koersen.
 
 ## Gebruiken en lokaal starten
 
-Gebruik voor de normale portefeuille de [canonieke Sites-app](https://vermogen-tracker.stephan3007.chatgpt.site). Een eerdere GitHub Pages-versie en een lokale versie hebben ieder afzonderlijke browseropslag; gegevens verschijnen daar niet automatisch. Exporteer of download daarom altijd eerst de actuele JSON-back-up voordat je van adres of browserprofiel wisselt.
+Gebruik voor de normale portefeuille de [canonieke app](https://bapp.grandcappu.com). De eerdere Codex Sites-, GitHub Pages- en lokale versies hebben ieder afzonderlijke browseropslag; gegevens verschijnen daar niet automatisch. Exporteer of download daarom altijd eerst de actuele JSON-back-up voordat je van adres of browserprofiel wisselt.
+
+Op de iPhone: open de app in Safari en kies **Deel → Zet op beginscherm**. Dat is geen cosmetische stap — Safari ruimt lokale opslag van gewone websites na ongeveer zeven dagen zonder bezoek op, en web-apps op het beginscherm zijn daarvan uitgezonderd. Een app op het beginscherm heeft bovendien eigen opslag, dus importeer daar één keer je back-up en gebruik daarna consequent dat icoon.
 
 Voor lokale ontwikkeling:
 
@@ -112,11 +114,27 @@ De twaalf logische Playwright-scenario's testen de lege staat, niet-schrijvende 
 
 GitHub Actions voert bij iedere pull request en push drie afzonderlijke controles uit: `test`, `sites-build` en `browser-e2e`. De Sites-build maakt een schoon artifact, kopieert exact 17 goedgekeurde trackerbestanden naar `/tracker/`, controleert het serverentrypoint en de hostingmetadata en bewaart het artifact tijdelijk voor diagnose. `npm run build:sites` voert lokaal eerst alle snelle controles uit en bouwt daarna hetzelfde artifact.
 
-De canonieke live app staat privé op [vermogen-tracker.stephan3007.chatgpt.site](https://vermogen-tracker.stephan3007.chatgpt.site). Eén gedeelde configuratie levert CSP inclusief `frame-ancestors`, anti-framing, `nosniff`, een strikt referrerbeleid, een beperkend permissionsbeleid en `noindex` aan zowel de Sites-worker als de rechtstreeks geserveerde statische assets. De oude Pages-workflow is verwijderd en die origin wordt niet meer als ondersteunde productieomgeving bijgewerkt.
+De canonieke live app staat privé op [bapp.grandcappu.com](https://bapp.grandcappu.com). Eén gedeelde configuratie levert CSP inclusief `frame-ancestors`, anti-framing, `nosniff`, een strikt referrerbeleid, een beperkend permissionsbeleid en `noindex` aan zowel de worker als de rechtstreeks geserveerde statische assets. De oude Pages-workflow is verwijderd en die origin wordt niet meer als ondersteunde productieomgeving bijgewerkt.
+
+### Deployen naar de eigen Cloudflare-account
+
+```bash
+npm run deploy
+```
+
+Die opdracht bouwt het artifact, zet `bapp.grandcappu.com` als custom domain in de gegenereerde workerconfiguratie en publiceert. Gebruik `npm run deploy:dry-run` om alleen te controleren zonder te publiceren, en `BAPP_HOSTNAME=…` om een ander subdomein te kiezen. GitHub Actions doet hetzelfde bij iedere push naar `main` via [.github/workflows/deploy.yml](.github/workflows/deploy.yml); die workflow heeft de repositorysecrets `CLOUDFLARE_API_TOKEN` en `CLOUDFLARE_ACCOUNT_ID` nodig.
+
+Eenmalig in te stellen buiten deze repository:
+
+1. `npx wrangler secret put ALPHA_VANTAGE_API_KEY` — de providersleutel hoort nergens in Git of lokale opslag.
+2. Cloudflare Zero Trust → Access → een self-hosted applicatie op `bapp.grandcappu.com`, met een policy die uitsluitend het eigen e-mailadres toestaat en een sessieduur van bijvoorbeeld een maand.
+
+Access zet een loginpoort vóór de hele origin. Let op één praktisch punt op iOS: als de Access-sessie verloopt terwijl de app vanaf het beginscherm draait, kan de login-redirect naar Safari springen. Een langere sessieduur maakt dat zeldzaam.
 
 | Gebruiksvorm | Status | Toegang | Opslag | Lokale koersbrug |
 |---|---|---|---|---|
-| Codex Sites | Canoniek | Privé via hosting | Eigen Sites-`localStorage` | Nee |
+| `bapp.grandcappu.com` | Canoniek | Privé via Cloudflare Access | Eigen productie-`localStorage` | Nee |
+| Codex Sites | Legacy | Niet meer ondersteund | Afzonderlijke oude origin | Nee |
 | `http://localhost:8642` | Ontwikkeling/herstel | Alleen lokaal netwerkproces | Eigen localhost-`localStorage` | Ja |
 | `file://` | Beperkte noodroute | Lokaal bestand | Eigen file-originopslag | Ja; service worker niet beschikbaar |
 | GitHub Pages | Legacy | Niet meer ondersteund | Afzonderlijke oude origin | Nee |

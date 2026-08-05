@@ -4,6 +4,9 @@ portfolio-*.json
 Portfolio*.json
 Portfolio JSON/
 vermogen-backup-*.json
+bapp-backup-*.json
+bapp-automatische-backup*.json
+vermogen-automatische-backup*.json
 Uitdraai en huidige portfolio bitvavo:degiro/
 **/Transactions.csv
 **/Volledige geschiedenis.csv
