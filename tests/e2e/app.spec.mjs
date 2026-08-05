@@ -1,6 +1,9 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const BASE_ORIGIN = 'http://127.0.0.1:4175';
+// Uit sw.js afgeleid, zodat een versiebump deze verwachting niet hoeft te raken.
+const APP_VERSION = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8').match(/const CACHE = 'vermogen-v(\d+)'/)[1];
 const FILE_APP_URL = new URL('../../index.html', import.meta.url).href;
 const HISTORY_DAYS = 1095;
 const ALLOWED_PRICE_ORIGINS = new Set([
@@ -282,7 +285,7 @@ test('Firefox-route bewaart iedere wijziging als downloadbare JSON-herstelkopie'
 
   await page.locator('#set-backup-connect').click();
   await expect(page.locator('#set-backup-status')).toContainText('Automatische JSON-herstelkopie actief');
-  await expect(page.locator('#set-backup-name')).toHaveText(/vermogen-automatische-backup-\d{4}-\d{2}-\d{2}\.json/);
+  await expect(page.locator('#set-backup-name')).toHaveText(/bapp-automatische-backup-\d{4}-\d{2}-\d{2}\.json/);
   await expect(page.locator('#set-backup-download')).toBeVisible();
   expect(await page.evaluate(async () => JSON.parse((await readAutomaticBackupSnapshot()).json).state.transactions)).toEqual([]);
 
@@ -297,7 +300,7 @@ test('Firefox-route bewaart iedere wijziging als downloadbare JSON-herstelkopie'
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#set-backup-download').click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^vermogen-automatische-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^bapp-automatische-backup-\d{4}-\d{2}-\d{2}\.json$/);
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
@@ -464,7 +467,7 @@ test('mobiele lay-out gebruikt de volle breedte, een ondernavigatie en bereikbar
   await expect(page.locator('.sidebar')).toHaveCSS('position', 'fixed');
   await expect(page.locator('.nav')).toHaveCSS('flex-direction', 'row');
   await expect(page.locator('#btn-new-tx')).toBeInViewport();
-  await expect(page.locator('#app-version')).toHaveText('v43');
+  await expect(page.locator('#app-version')).toHaveText(`v${APP_VERSION}`);
   await expect(page.locator('#app-version')).toBeInViewport();
   await expect(page.locator('.kpi-hero')).toBeInViewport();
   await expect(page.locator('[data-view="dashboard"]')).toBeInViewport();
