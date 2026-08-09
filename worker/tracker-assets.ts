@@ -14,6 +14,7 @@ import dca from "../js/dca.js?raw";
 import importer from "../js/importer.js?raw";
 import alerts from "../js/alerts.js?raw";
 import backup from "../js/backup.js?raw";
+import cloudSync from "../js/cloud-sync.js?raw";
 import app from "../js/app.js?raw";
 
 interface TrackerAsset {
@@ -41,6 +42,7 @@ const TRACKER_ASSETS: Readonly<Record<string, TrackerAsset>> = Object.freeze({
   "js/importer.js": { body: importer, contentType: javascriptType },
   "js/alerts.js": { body: alerts, contentType: javascriptType },
   "js/backup.js": { body: backup, contentType: javascriptType },
+  "js/cloud-sync.js": { body: cloudSync, contentType: javascriptType },
   "js/app.js": { body: app, contentType: javascriptType },
 });
 

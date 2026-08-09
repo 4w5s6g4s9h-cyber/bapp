@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=44"></script>
-<link rel="stylesheet" href="css/style.css?v=44">
+<script src="js/theme.js?v=45"></script>
+<link rel="stylesheet" href="css/style.css?v=45">
 </head>
 <body>
 
@@ -45,7 +45,7 @@
         <span id="theme-quick-label">Thema</span>
       </button>
       <button class="palette-hint" id="palette-open">⌘K <span>zoeken &amp; acties</span></button>
-      <div class="demo-note" id="mode-note">Portfoliodata lokaal · netwerk aan</div>
+      <div class="demo-note" id="mode-note">Centrale portfolio controleren…</div>
     </div>
   </aside>
 
@@ -57,7 +57,7 @@
       <div class="empty-card">
         <div class="empty-icon">◈</div>
         <h2>Welkom bij Bapp.</h2>
-        <p>Er staat nog geen data in de app. Importeer je portfolio-JSON om te beginnen. Portfoliodata wordt lokaal in deze browser opgeslagen; koersdata wordt automatisch via de ingebouwde bronnen ververst.</p>
+        <p>Er staat nog geen data in de app. Importeer je portfolio-JSON om te beginnen. Via de privé-app wordt je portfolio daarna automatisch centraal gesynchroniseerd; deze browser houdt ook een lokale werkkopie.</p>
         <button class="btn btn-primary" id="empty-import">⬆ Importeer portfolio-JSON</button>
         <p class="empty-hint">Je kunt het bestand ook hierheen slepen.</p>
       </div>
@@ -67,7 +67,7 @@
     <section class="view active" id="view-dashboard">
       <header class="view-header">
         <div>
-          <h1>Goedendag 👋 <span class="tag tag-live" id="live-badge" style="display:none">● koersdata</span> <span class="tag tag-version" id="app-version" title="Huidige geladen appversie" aria-label="Appversie 44">v44</span> <span class="tag tag-alert" id="alert-chip" style="display:none"></span></h1>
+          <h1>Goedendag 👋 <span class="tag tag-live" id="live-badge" style="display:none">● koersdata</span> <span class="tag tag-version" id="app-version" title="Huidige geladen appversie" aria-label="Appversie 45">v45</span> <span class="tag tag-alert" id="alert-chip" style="display:none"></span></h1>
           <p class="subtitle" id="today-date"></p>
         </div>
         <button class="btn btn-primary" id="btn-new-tx">+ Nieuwe transactie</button>
@@ -569,7 +569,7 @@
       <header class="view-header">
         <div>
           <h1>Instellingen</h1>
-          <p class="subtitle">Portfoliodata lokaal; koersbronnen ingebouwd en automatisch actief</p>
+          <p class="subtitle">Centrale portfolio via je privé-account; koersbronnen ingebouwd en automatisch actief</p>
         </div>
       </header>
 
@@ -600,10 +600,22 @@
           <button class="btn btn-ghost" id="set-export">⬇ Exporteer backup</button>
           <button class="btn btn-ghost btn-danger" id="set-clear">🗑 Alles wissen</button>
         </div>
+        <div class="backup-link-panel cloud-sync-panel">
+          <div>
+            <b>☁ Centrale portfolio</b>
+            <p class="explain">Op de privé HTTPS-app wordt je volledige portfolio automatisch gesynchroniseerd met je eigen beveiligde account. Een nieuw apparaat haalt die versie bij openen op; wijzigingen, imports en koershistorie worden daarna automatisch bijgewerkt. De browser houdt daarnaast een lokale werkkopie voor tijdelijk offline gebruik.</p>
+          </div>
+          <div class="settings-actions backup-actions">
+            <button class="btn btn-primary" id="set-sync-now">☁ Nu synchroniseren</button>
+            <button class="btn btn-ghost" id="set-sync-load" hidden>⇩ Centrale versie laden</button>
+            <button class="btn btn-ghost btn-danger" id="set-sync-overwrite" hidden>↑ Mijn lokale versie behouden</button>
+          </div>
+          <p class="backup-status muted" id="set-sync-status" role="status" aria-live="polite">Centrale portfolio controleren…</p>
+        </div>
         <div class="backup-link-panel">
           <div>
-            <b>Automatische JSON-back-up</b>
-            <p class="explain">Na iedere afgeronde aankoop, verkoop, import, DCA-, watchlist-, alert- of reconciliatiewijziging maakt de app automatisch een volledige JSON-back-up. Chromium kan één privébestand rechtstreeks bijwerken; Firefox en andere browsers bewaren een afzonderlijke herstelkopie in de browser die je kunt downloaden. Lokale browseropslag blijft de primaire opslag.</p>
+            <b>Automatische JSON-herstelkopie</b>
+            <p class="explain">Naast de centrale synchronisatie maakt de app na iedere afgeronde aankoop, verkoop, import, DCA-, watchlist-, alert- of reconciliatiewijziging een volledige lokale herstelkopie. Chromium kan één privébestand rechtstreeks bijwerken; Firefox en andere browsers bewaren een afzonderlijke herstelkopie in de browser die je kunt downloaden.</p>
           </div>
           <div class="settings-actions backup-actions">
             <button class="btn btn-ghost" id="set-backup-connect">🔗 JSON-back-up koppelen</button>
@@ -619,7 +631,7 @@
           </dl>
           <p class="backup-status muted" id="set-backup-status" role="status" aria-live="polite">Backupstatus wordt geladen…</p>
         </div>
-        <p class="explain">JSON-import vervangt portfoliodata; CSV-import (DEGIRO/Bitvavo) vult aan. Iedere route toont eerst een niet-schrijvende preview en vereist bevestiging. Een versie-4-backup bevat de volledige cashledger, assets, gedateerde koershistorie met kwaliteitsstatus, watchlist, alerts, DCA-plannen en brokerreconciliatie. Versies 2 en 3 blijven importeerbaar; hun ongedateerde koersreeksen worden uit voorzorg als gereconstrueerd gemarkeerd. <b>Let op:</b> localStorage is gekoppeld aan de website-origin en is niet versleuteld; gebruik een privéapparaat en commit of deel je backup niet.</p>
+        <p class="explain">JSON-import vervangt portfoliodata; CSV-import (DEGIRO/Bitvavo) vult aan. Iedere route toont eerst een niet-schrijvende preview en vereist bevestiging. Een versie-4-backup bevat de volledige cashledger, assets, gedateerde koershistorie met kwaliteitsstatus, watchlist, alerts, DCA-plannen en brokerreconciliatie. Versies 2 en 3 blijven importeerbaar; hun ongedateerde koersreeksen worden uit voorzorg als gereconstrueerd gemarkeerd. <b>Let op:</b> localStorage is alleen de lokale werkkopie en niet versleuteld; gebruik een privéapparaat en commit of deel je backup niet. De centrale versie is alleen bereikbaar na je Cloudflare Access-aanmelding.</p>
         <div id="set-data-info"></div>
       </div>
 
@@ -764,16 +776,17 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=44"></script>
-<script src="js/ml.js?v=44"></script>
-<script src="js/charts.js?v=44"></script>
-<script src="js/portfolio-math.js?v=44"></script>
-<script src="js/backtest.js?v=44"></script>
-<script src="js/catalog.js?v=44"></script>
-<script src="js/dca.js?v=44"></script>
-<script src="js/importer.js?v=44"></script>
-<script src="js/alerts.js?v=44"></script>
-<script src="js/backup.js?v=44"></script>
-<script src="js/app.js?v=44"></script>
+<script src="js/data.js?v=45"></script>
+<script src="js/ml.js?v=45"></script>
+<script src="js/charts.js?v=45"></script>
+<script src="js/portfolio-math.js?v=45"></script>
+<script src="js/backtest.js?v=45"></script>
+<script src="js/catalog.js?v=45"></script>
+<script src="js/dca.js?v=45"></script>
+<script src="js/importer.js?v=45"></script>
+<script src="js/alerts.js?v=45"></script>
+<script src="js/backup.js?v=45"></script>
+<script src="js/cloud-sync.js?v=45"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>

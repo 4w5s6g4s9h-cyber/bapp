@@ -4,9 +4,10 @@ import handler from "vinext/server/app-router-entry";
 import { SECURITY_HEADERS } from "../scripts/sites-security-headers.mjs";
 import { handleAlphaSessionRequest, handleAlphaVantageRequest } from "./alpha-vantage";
 import { handleMarketChartRequest } from "./market-chart";
+import { handlePortfolioRequest, type PortfolioEnv } from "./portfolio";
 import { getTrackerAssetResponse } from "./tracker-assets";
 
-interface Env {
+interface Env extends PortfolioEnv {
   ASSETS: Fetcher;
   ALPHA_VANTAGE_API_KEY?: string;
   IMAGES: {
@@ -64,6 +65,10 @@ const worker = {
 
     if (url.pathname === "/api/market-chart") {
       return hardenResponse(request, await handleMarketChartRequest(request));
+    }
+
+    if (url.pathname === "/api/portfolio") {
+      return hardenResponse(request, await handlePortfolioRequest(request, env));
     }
 
     if (url.pathname.startsWith("/tracker/")) {

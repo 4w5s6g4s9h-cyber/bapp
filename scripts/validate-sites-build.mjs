@@ -29,6 +29,7 @@ const workerConfig = JSON.parse(await fs.readFile(path.join(distRoot, 'server', 
 assert.equal(workerConfig.assets?.binding, 'ASSETS', 'Sites-build mist de statische ASSETS-binding.');
 assert.equal(workerConfig.assets?.html_handling, 'none', 'Sites-build kan interne indexbestanden naar een niet-canonieke assetroute omleiden.');
 assert.equal(workerConfig.assets?.run_worker_first, true, 'Sites-build laat statische responses buiten de beveiligingsworker omgaan.');
+assert.ok(workerConfig.d1_databases?.some(database => database.binding === 'PORTFOLIO_DB'), 'Sites-build mist de centrale D1-binding.');
 
 await assert.rejects(fs.access(path.join(distRoot, 'client', 'tracker')), 'Canonieke /tracker/-route mag geen direct onderschepbaar statisch bestand bevatten.');
 await assert.rejects(fs.access(path.join(distRoot, 'client', '_tracker-runtime')), 'Trackerbestanden mogen niet buiten de securityworker als interne statische route achterblijven.');

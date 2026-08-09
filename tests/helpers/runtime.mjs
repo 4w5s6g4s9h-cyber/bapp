@@ -18,6 +18,7 @@ export class MemoryStorage {
 
 export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl, now } = {}) {
   let fetchCalls = 0;
+  let reloads = 0;
   const HostDate = Date;
   let frozenNow = now === undefined ? null : Number(new HostDate(now));
   if (frozenNow !== null && !Number.isFinite(frozenNow)) throw new Error('Ongeldige testklok.');
@@ -29,12 +30,19 @@ export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl,
   const context = vm.createContext({
     console,
     localStorage: storage,
-    location: { reload() {} },
+    location: {
+      protocol: 'https:',
+      origin: 'https://example.test',
+      hostname: 'example.test',
+      reload() { reloads++; },
+    },
     setTimeout,
     clearTimeout,
     AbortController,
     Blob,
     URL,
+    TextEncoder,
+    TextDecoder,
     Date: RuntimeDate,
     performance: { now: () => currentTime() },
     requestAnimationFrame: callback => setTimeout(() => callback(currentTime()), 0),
@@ -54,6 +62,7 @@ export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl,
     storage,
     evaluate: expression => vm.runInContext(expression, context),
     fetchCalls: () => fetchCalls,
+    reloads: () => reloads,
     setNow: value => {
       const next = Number(new HostDate(value));
       if (!Number.isFinite(next)) throw new Error('Ongeldige testklok.');

@@ -2377,7 +2377,9 @@ function renderSettings() {
   $('#set-alpha-clear').disabled = !alphaVantageApiKey();
   renderLocalBridgeStatus();
   $('#set-fetch-hist').disabled = !consent;
-  $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${consent ? 'aan' : 'uit'}`;
+  const storageLabel = typeof portfolioStorageSummary === 'function' ? portfolioStorageSummary() : 'Portfoliodata lokaal';
+  $('#mode-note').textContent = `${storageLabel} · netwerk ${consent ? 'aan' : 'uit'}`;
+  if (typeof renderPortfolioSyncStatus === 'function') renderPortfolioSyncStatus();
   renderPriceRefreshStatus();
   // databeheer-info
   const importedAt = IMPORT_REPORT?.date && Number.isFinite(new Date(IMPORT_REPORT.date).getTime())
@@ -2502,7 +2504,7 @@ $('#set-backup-disconnect').addEventListener('click', async () => {
   toast('JSON-back-up ontkoppeld; lokale opslag blijft actief');
 });
 $('#set-clear').addEventListener('click', async () => {
-  if (confirm('Alle lokale data wissen (transacties, historie, watchlist, alerts)? Eerst wordt automatisch een herstelkopie gedownload; een gekoppelde back-up blijft onaangeraakt.')) {
+  if (confirm('Alle data op dit apparaat wissen (transacties, historie, watchlist, alerts)? Eerst wordt een herstelkopie gedownload. Je centrale portfolio blijft onaangeraakt en wordt bij een volgende opening weer veilig opgehaald.')) {
     if (state.txs.length || ASSETS.length) exportBackup(state.txs);
     await clearAllData();
   }
@@ -2651,7 +2653,13 @@ try {
   if (positions.length) state.selectedAsset = positions[0].asset.id;
   else if (ASSETS.length) state.selectedAsset = ASSETS[0].id;
   updateEmptyOverlay();
-  $('#mode-note').textContent = `Portfoliodata lokaal · netwerk ${networkConsentEnabled() ? 'aan' : 'uit'}`;
+  const storageLabel = typeof portfolioStorageSummary === 'function' ? portfolioStorageSummary() : 'Portfoliodata lokaal';
+  $('#mode-note').textContent = `${storageLabel} · netwerk ${networkConsentEnabled() ? 'aan' : 'uit'}`;
+  if (typeof initializePortfolioSync === 'function') {
+    initializePortfolioSync().catch(error => {
+      if (typeof renderPortfolioSyncStatus === 'function') renderPortfolioSyncStatus();
+    });
+  }
   initLivePrices()
     .catch(error => savePriceRefreshMeta({ completedAt: Date.now(), lastError: cleanDisplayText(error?.message || 'Startverversing mislukt.', 160) }))
     .finally(() => seedHostedMarketCacheFromStoredHistory().catch(() => ({ published: [], failed: [] })))

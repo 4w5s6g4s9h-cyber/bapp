@@ -33,7 +33,10 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="set-backup-download"/);
   assert.match(html, /id="set-backup-name"/);
   assert.match(html, /id="set-backup-location"/);
+  assert.match(html, /id="set-sync-status"/);
+  assert.match(html, /id="set-sync-now"/);
   assert.match(html, /js\/backup\.js/);
+  assert.match(html, /js\/cloud-sync\.js/);
   assert.match(html, /js\/portfolio-math\.js/);
   assert.doesNotMatch(html, /js\/quant\.js/, 'publieke scriptnamen mogen niet op gangbare contentblockerfilters lijken');
   assert.match(html, /id="theme-quick-toggle"/);
@@ -67,10 +70,14 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(app, /importPortfolioJSON\(reader\.result, \{ confirmed: true \}\)/);
   assert.match(app, /importTransactionCSV\(reader\.result, state\.txs, \{ confirmed: true \}\)/);
   const backup = fs.readFileSync(path.join(ROOT, 'js/backup.js'), 'utf8');
+  const cloudSync = fs.readFileSync(path.join(ROOT, 'js/cloud-sync.js'), 'utf8');
   assert.match(backup, /showSaveFilePicker/);
   assert.match(backup, /AUTO_BACKUP_SNAPSHOT_STORE/);
   assert.match(backup, /downloadAutomaticBackupSnapshot/);
   assert.match(backup, /preserveAutomaticBackupOnClear/);
+  assert.match(cloudSync, /\/api\/portfolio/);
+  assert.match(cloudSync, /onPersistentChange/);
+  assert.doesNotMatch(cloudSync, /portfolio\.json/i, 'Een lokaal portfoliobestand mag nooit hard in de runtime staan.');
   const bridge = fs.readFileSync(path.join(ROOT, 'scripts/local-price-bridge.mjs'), 'utf8');
   assert.match(bridge, /http:\/\/localhost:8642/);
   assert.doesNotMatch(bridge, /Access-Control-Allow-Origin': '\*'/);
@@ -112,6 +119,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /handleAlphaVantageRequest\(request, env\)/);
   assert.match(worker, /handleAlphaSessionRequest\(request, env\)/);
   assert.match(worker, /handleMarketChartRequest\(request\)/);
+  assert.match(worker, /handlePortfolioRequest\(request, env\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
 
   const alphaRoute = fs.readFileSync(path.join(ROOT, 'worker/alpha-vantage.ts'), 'utf8');
@@ -132,7 +140,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(marketRoute, /Cache-Control["']:\s*["']no-store/);
 
   const trackerAssets = fs.readFileSync(path.join(ROOT, 'worker/tracker-assets.ts'), 'utf8');
-  assert.equal((trackerAssets.match(/\?raw["']/g) || []).length, 17);
+  assert.equal((trackerAssets.match(/\?raw["']/g) || []).length, 18);
   assert.match(trackerAssets, /method !== ["']GET["'] && method !== ["']HEAD["']/);
   assert.match(trackerAssets, /TRACKER_ASSETS\[relativePath\]/);
 
@@ -143,4 +151,6 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(viteConfig, /binding:\s*["']ASSETS["']/);
   assert.match(viteConfig, /html_handling:\s*["']none["']/);
   assert.match(viteConfig, /run_worker_first:\s*true/);
+  assert.match(viteConfig, /portfolioDatabaseBinding/);
+  assert.match(viteConfig, /d1_databases/);
 });
