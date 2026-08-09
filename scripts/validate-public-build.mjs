@@ -54,6 +54,7 @@ const trackerAssets = fs.readFileSync(path.join(root, 'worker/tracker-assets.ts'
 const securityConfig = fs.readFileSync(path.join(root, 'scripts/sites-security-headers.mjs'), 'utf8');
 const home = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
 const viteConfig = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
+const hosting = JSON.parse(fs.readFileSync(path.join(root, '.openai', 'hosting.json'), 'utf8'));
 for (const header of Object.keys(SECURITY_HEADERS)) {
   assert.match(securityConfig, new RegExp(`['\"]${header}['\"]`), `Gedeelde Sites-configuratie mist beveiligingsheader ${header}.`);
 }
@@ -66,6 +67,9 @@ assert.doesNotMatch(home, /tracker\/index\.html/, 'De Sites-shell mag niet naar 
 assert.match(viteConfig, /binding:\s*["']ASSETS["']/, 'Sites mist de expliciete ASSETS-binding voor worker-first responses.');
 assert.match(viteConfig, /html_handling:\s*["']none["']/, 'Sites kan interne indexbestanden naar een niet-canonieke assetroute omleiden.');
 assert.match(viteConfig, /run_worker_first:\s*true/, 'Sites laat statische trackerresponses buiten de beveiligingsworker omgaan.');
+assert.equal(hosting.d1, 'PORTFOLIO_DB', 'De Sites-configuratie mist de centrale D1-binding.');
+assert.match(viteConfig, /d1_databases/, 'De runtime koppelt de centrale D1-binding niet.');
+assert.match(worker, /handlePortfolioRequest\(request, env\)/, 'De beveiligde portfolio-API is niet aan de Worker gekoppeld.');
 assert.match(worker, /hard(enResponse)?\(request, await handler\.fetch/, 'Sites-responses lopen niet aantoonbaar door de headerhardening.');
 assert.match(worker, /url\.pathname\.startsWith\(["']\/tracker\/["']\)[\s\S]*?getTrackerAssetResponse\(url\.pathname, request\.method\)/, 'Sites serveert de canonieke trackerroute niet vanuit de beveiligingsworker.');
 const bundledTrackerFiles = [...trackerAssets.matchAll(/from\s+["']\.\.\/([^"']+)\?raw["']/g)].map(match => match[1]).sort();
@@ -74,4 +78,4 @@ assert.match(trackerAssets, /method !== ["']GET["'] && method !== ["']HEAD["']/,
 assert.match(trackerAssets, /TRACKER_ASSETS\[relativePath\]/, 'Gebundelde trackerassets gebruiken geen exacte allowlistlookup.');
 assert.match(worker, /url\.pathname\.endsWith\(["']\/sw\.js["']\)[\s\S]*?Cache-Control["'], ["']no-cache/, 'Sites dwingt hervalidatie van de service worker niet af.');
 
-console.log(`Publieke runtime gevalideerd: ${PUBLIC_FILES.length} allowlistbestanden, cache v${version}, Sites-kwaliteitspoort en geen privépaden.`);
+console.log(`Publieke runtime gevalideerd: ${PUBLIC_FILES.length} allowlistbestanden, cache v${version}, Sites-kwaliteitspoort, centrale opslag en geen privépaden.`);

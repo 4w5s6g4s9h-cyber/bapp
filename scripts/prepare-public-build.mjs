@@ -22,6 +22,7 @@ export const PUBLIC_FILES = Object.freeze([
   'js/importer.js',
   'js/alerts.js',
   'js/backup.js',
+  'js/cloud-sync.js',
   'js/app.js',
 ]);
 

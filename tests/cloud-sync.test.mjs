@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRuntime, MemoryStorage } from './helpers/runtime.mjs';
+
+const runtimeFiles = ['js/data.js', 'js/importer.js', 'js/alerts.js', 'js/cloud-sync.js'];
+const deposit = amount => ({
+  id: `cash-${amount}`,
+  date: '2026-08-01T12:00:00.000Z',
+  type: 'deposit',
+  currency: 'EUR',
+  fxRate: 1,
+  amount,
+});
+
+test('eerste lokale portfolio wordt automatisch centraal opgeslagen', async () => {
+  const calls = [];
+  const runtime = createRuntime(runtimeFiles, {
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (options.method === 'GET') return Response.json({ portfolio: null, revision: 0, updatedAt: null, hash: null });
+      if (options.method === 'PUT') return Response.json({
+        revision: 1,
+        updatedAt: '2026-08-09T10:00:00.000Z',
+        hash: 'a'.repeat(64),
+      });
+      throw new Error('Onverwachte methode');
+    },
+  });
+  runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(125))}])`);
+
+  const result = await runtime.evaluate('initializePortfolioSync()');
+  assert.equal(result, true);
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'PUT']);
+  const written = JSON.parse(calls[1].options.body);
+  assert.equal(written.baseRevision, 0);
+  assert.equal(written.portfolio.schemaVersion, 4);
+  assert.equal(written.portfolio.state.transactions[0].amount, 125);
+  assert.equal(runtime.storage.getItem('vermogen_cloud_revision_v1'), '1');
+  assert.equal(runtime.storage.getItem('vermogen_cloud_dirty_v1'), null);
+});
+
+test('leeg nieuw apparaat laadt de centrale versie zonder lokale gegevens te overschrijven', async () => {
+  const source = createRuntime(['js/data.js', 'js/importer.js', 'js/alerts.js']);
+  source.evaluate(`saveTransactions([${JSON.stringify(deposit(250))}])`);
+  const remotePortfolio = JSON.parse(source.evaluate('JSON.stringify(createBackupPayload(loadTransactions()))'));
+
+  const target = createRuntime(runtimeFiles, {
+    storage: new MemoryStorage(),
+    fetchImpl: async (url, options = {}) => {
+      assert.equal(options.method, 'GET');
+      return Response.json({
+        portfolio: remotePortfolio,
+        revision: 7,
+        updatedAt: '2026-08-09T11:00:00.000Z',
+        hash: 'b'.repeat(64),
+      });
+    },
+  });
+  const result = await target.evaluate('initializePortfolioSync()');
+  assert.equal(result, true);
+  assert.equal(target.reloads(), 1);
+  assert.equal(JSON.parse(target.storage.getItem('vermogen_transactions_v4'))[0].amount, 250);
+  assert.equal(target.storage.getItem('vermogen_cloud_revision_v1'), '7');
+  assert.equal(target.storage.getItem('vermogen_cloud_dirty_v1'), null);
+});
+
+test('een latere wijziging gebruikt de bekende revisie en maakt geen dubbele opslag', async () => {
+  const calls = [];
+  let revision = 0;
+  const runtime = createRuntime(runtimeFiles, {
+    fetchImpl: async (url, options = {}) => {
+      calls.push(options.method);
+      if (options.method === 'GET') return Response.json({ portfolio: null, revision: 0, updatedAt: null, hash: null });
+      revision++;
+      return Response.json({
+        revision,
+        updatedAt: `2026-08-09T1${revision}:00:00.000Z`,
+        hash: String(revision).repeat(64),
+      });
+    },
+  });
+  runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(100))}])`);
+  await runtime.evaluate('initializePortfolioSync()');
+  runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(200))}])`);
+  assert.equal(await runtime.evaluate('cloudSyncState.status'), 'pending');
+  assert.equal(runtime.storage.getItem('vermogen_cloud_dirty_v1'), 'yes');
+  const result = await runtime.evaluate('syncPortfolioNow()');
+  assert.equal(result, true);
+  assert.deepEqual(calls, ['GET', 'PUT', 'PUT']);
+  assert.equal(runtime.storage.getItem('vermogen_cloud_revision_v1'), '2');
+  assert.equal(runtime.storage.getItem('vermogen_cloud_dirty_v1'), null);
+});
+
+test('twee onafhankelijke bestaande kopieën veroorzaken een expliciet conflict', async () => {
+  const source = createRuntime(['js/data.js', 'js/importer.js', 'js/alerts.js']);
+  source.evaluate(`saveTransactions([${JSON.stringify(deposit(100))}])`);
+  const remotePortfolio = JSON.parse(source.evaluate('JSON.stringify(createBackupPayload(loadTransactions()))'));
+
+  const target = createRuntime(runtimeFiles, {
+    fetchImpl: async (url, options = {}) => {
+      assert.equal(options.method, 'GET');
+      return Response.json({ portfolio: remotePortfolio, revision: 3, updatedAt: null, hash: 'c'.repeat(64) });
+    },
+  });
+  target.evaluate(`saveTransactions([${JSON.stringify(deposit(999))}])`);
+
+  const result = await target.evaluate('initializePortfolioSync()');
+  assert.equal(result, false);
+  assert.equal(target.reloads(), 0);
+  assert.equal(JSON.parse(target.storage.getItem('vermogen_transactions_v4'))[0].amount, 999);
+  assert.equal(await target.evaluate('cloudSyncState.status'), 'conflict');
+});

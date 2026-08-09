@@ -1,11 +1,11 @@
 # Kritische projectbeoordeling en verbeterplan
 
-Datum: 1 augustus 2026
+Datum: 9 augustus 2026
 Scope: app, hoofddoel, aannames, architectuur, code, cybersecurity, functies, tests en deployment.
 
 ## Samenvattend oordeel
 
-De app is geschikt als lokale, experimentele portefeuilleviewer voor één gebruiker, mits de gebruiker begrijpt dat browseropslag geen kluis is en historische modellen geen adviesmotor zijn. De oorspronkelijke versie had bruikbare visualisaties, maar liet gereconstrueerde data doorstromen naar statistiek en ML, behandelde cashflows als rendement, maakte impliciete netwerkcalls en had geen regressietests of CI. Daardoor waren vooral de financiële uitkomsten overtuigender gepresenteerd dan de datakwaliteit toeliet.
+De app is geschikt als private portefeuilleviewer voor één vertrouwde Access-gebruiker op meerdere eigen apparaten, mits de gebruiker begrijpt dat browseropslag geen kluis is, centrale opslag geen vervanging is voor een eigen backup en historische modellen geen adviesmotor zijn. De oorspronkelijke versie had bruikbare visualisaties, maar liet gereconstrueerde data doorstromen naar statistiek en ML, behandelde cashflows als rendement, maakte impliciete netwerkcalls en had geen regressietests of CI. Daardoor waren vooral de financiële uitkomsten overtuigender gepresenteerd dan de datakwaliteit toeliet.
 
 Versie 16 herstelde daarnaast de belangrijkste boekhoudkundige grens. Trades zijn niet langer automatisch gelijk aan externe inleg: een schema-v4-ledger verwerkt effecten en cash gezamenlijk, met fees, belasting, dividend, rente, splits en transfers. Gemiddelde kostbasis, gerealiseerd resultaat, TWR, XIRR en brokerreconciliatie komen nu uit dezelfde gebeurtenisstroom. Oude schema-v3-trades migreren waarderingsneutraal en versie-2-backups blijven herstelbaar.
 
@@ -53,11 +53,13 @@ Versie 42 corrigeert de productieaanname die versie 41 nog onvolledig maakte. Wo
 
 Versie 43 sluit ook de resterende productiegrens die versie 42 blootlegde: ook Yahoo Spark krijgt vanuit de Sites-runtime direct HTTP 502, terwijl de koersreeks in een bestaand browserprofiel al betrouwbaar en in EUR opgeslagen kan zijn. Na de providercontrole deelt de app daarom uitsluitend reeds geverifieerde openbare ticker-/EUR-dagreeksen binnen het vierdaagse actualiteitsvenster met de eigen private marktcache. De server accepteert alleen exact zes marktvelden, valideert origin, omvang, symbool, valuta, bron, datums en prijzen, weigert onbekende velden en bewaart nooit transacties, aantallen of portefeuillewaarden. Iedere bronkoersdag heeft een afzonderlijke cachesleutel, zodat een gelijktijdige oudere bronkoersdag de nieuwere dag niet kan overschrijven. De cache leeft maximaal 24 uur; ieder browserprofiel dat de reeks eenmaal heeft ontvangen kan haar bij een volgende start zelf opnieuw beschikbaar maken zolang de waarneming actueel is. Een nieuwe routeringsmigratie wist de vastgelopen Alpha-wachttijd en probeert deze route onmiddellijk.
 
+Versie 45 verandert bewust de eerdere local-only opslaggrens. De canonieke private app bewaart nu naast de lokale browserwerkkopie één volledige schema-4-backup per Cloudflare Access-identiteit in D1. De Worker valideert het Access-JWT opnieuw, begrenst en valideert de payload, gebruikt atomische revisies voor writes en houdt een korte herstelhistorie bij. Een leeg nieuw apparaat laadt de centrale versie automatisch; lokale wijzigingen worden gebundeld teruggeschreven. Twee bestaande onafhankelijke kopieën of gelijktijdige wijzigingen leiden tot een zichtbare keuze en nooit tot een stille overschrijving. De browser kan een lokaal bestand niet zonder gebruikersactie lezen, dus een bestaand `portfolio.json` wordt één keer via de normale importpreview ingelezen en daarna automatisch gesynchroniseerd. De D1-rijlimiet maakt 1,75 MB de veilige bovengrens voor één centrale volledige backup; de bestaande portfolio-import blijft daar ruim onder.
+
 ## Hoofddoel en expliciete aannames
 
-Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille zonder een centrale applicatieserver. De implementatie gaat uit van:
+Het hoofddoel is inzicht geven in een zelf geïmporteerde portefeuille met één private centrale synchronisatiebron, zonder brokerorders of publiek multi-user platform. De implementatie gaat uit van:
 
-1. één vertrouwde gebruiker per browserprofiel en website-origin;
+1. één vertrouwde Cloudflare Access-identiteit, met mogelijk meerdere eigen browserprofielen en apparaten;
 2. één EUR-cashrekening; transacties in andere valuta bevatten een expliciete wisselkoers naar EUR en marktkoersreeksen zijn al in EUR;
 3. kalenderdagreeksen van 1.095 dagen, waarbij niet-handelsdagen expliciet als doorgetrokken en niet als waargenomen zijn gemarkeerd;
 4. begin-van-de-dagcashflows voor de berekening van dagrendement;
@@ -87,7 +89,7 @@ bestand / ingebouwde geplande of handmatige koerscall
             |
    atomaire localStorage-opslag
             |
- optionele gebundelde JSON-bestandsbackup
+ centrale D1-revisie + optionele JSON-herstelkopie
             |
  portefeuille + TWR / XIRR
             |
@@ -152,13 +154,14 @@ Een toekomstige grotere versie hoort klassieke globals te vervangen door ES-modu
 
 ## Cybersecurity en privacy
 
-Positief zijn de local-first architectuur zonder applicatiedatabase, CSP, zichtbare volledige netwerk-opt-out, de dependencyvrije trackerruntime, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De validator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane trackerbestanden naar een schone artifactmap. De private Sites-laag voegt echte HTTP-headers, een reproduceerbare serverbuild en toegangsafscherming toe.
+Positief zijn de local-first werkkopie met private centrale synchronisatie, CSP, zichtbare volledige netwerk-opt-out, de dependencyvrije trackerruntime, gesloten valutafouten, maximale importgroottes en gevalideerde opslagobjecten. De validator controleert dat bekende privépaden niet onder versiebeheer staan en de deployment kopieert alleen individueel toegestane trackerbestanden naar een schone artifactmap. De private Sites-laag voegt echte HTTP-headers, een reproduceerbare serverbuild, Access-afscherming, tweede JWT-validatie en per-identiteit D1-scheiding toe.
 
 Resterende risico's:
 
 - `localStorage` is niet versleuteld, origin-breed en leesbaar voor iedere succesvolle same-origin scriptinjectie. CSP verkleint dit risico, maar is geen encryptie.
 - De Sites-worker zet CSP met `frame-ancestors`, `nosniff`, referrer-, permissions-, opener- en resourcebeleid als HTTP-headers. Dit verkleint de browseraanvalsvlakken maar versleutelt `localStorage` niet.
-- Sites schermt de canonieke URL privé af, maar de tracker zelf heeft geen gebruikersmodel, auditlog of veilige synchronisatie. Maak haar niet multi-user zonder backend- en threat-modelherontwerp.
+- De centrale API is beperkt tot één Access-identiteit per rij en voorkomt conflicten, maar heeft geen gebruikersbeheer-UI, deelrechten of volledige audittrail. Maak haar niet multi-user zonder backend- en threat-modelherontwerp.
+- Centrale opslag is begrensd op 1,75 MB per volledige backup vanwege de D1-rijlimiet. Een uitzonderlijk grote historie blijft lokaal en zichtbaar als synchronisatiefout totdat zij wordt opgeschoond of de opslagindeling wordt opgesplitst.
 - De Sites-wrapper voegt vastgepinde build- en runtimepakketten toe. Lockfile, CI-build en artifactcontrole beperken het risico, maar afhankelijkheden en platformupdates blijven een extra supply-chainoppervlak ten opzichte van de losse tracker.
 - Externe koersdiensten kunnen uitvallen, CORS wijzigen of een verkeerd symbool teruggeven. Valuta wordt gevalideerd, maar tickeridentiteit zonder ISIN/beurs blijft ambigu.
 - De ledger heeft één EUR-cashrekening, geen afzonderlijke valutarekeningen. Een verkeerde handmatige FX-rate blijft een invoerfout die reconciliatie alleen indirect kan blootleggen.
@@ -184,7 +187,7 @@ Niet opgelost of bewust beperkt:
 
 ## Tests en deployment
 
-De Node-regressiesuite telt na versie 43 88 tests en controleert onder meer de canonieke automatische-backuppayload inclusief doelallocaties, persistente wijzigingssignalen, veilige legacy-DCA-migratie, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies bewaken datumvaste marktdata, het 1/4-daagse actualiteitsvenster en zomer-/wintertijd. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren. Kwantitatieve tests bewaken feature-specifieke waarnemingsgrenzen, gezamenlijke intervallen, doelallocatie-afwijking, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, providerlimieten, de origin-beperkte lokale koersbrug, de strikt gevalideerde gedeelde marktcache, walk-forward-arena, syntaxis, Sites-headers en statische security-/cache-eisen gedekt.
+De Node-regressiesuite controleert onder meer de canonieke automatische-backuppayload inclusief doelallocaties, persistente wijzigingssignalen, veilige legacy-DCA-migratie, v3→v4-transactiemigratie, interne herbalancering, fees/dividend/kostbasis, realized P&L, splits, transfers, oversell-beveiliging, reconciliatie, XIRR en schema-2/3/4-backupherstel. Datumregressies bewaken datumvaste marktdata, het 1/4-daagse actualiteitsvenster en zomer-/wintertijd. Importtests bewijzen dat JSON-, CSV- en backuppreviews niets muteren. Nieuwe synchronisatietests bewaken D1-revisies, cross-originafwijzing, Accessvereisten, eerste centrale opslag, herstel op een nieuw apparaat en expliciete conflicten. Kwantitatieve tests bewaken feature-specifieke waarnemingsgrenzen, gezamenlijke intervallen, doelallocatie-afwijking, marktfrequentie, cashweging, cashgedempte stress en één ledgerbuild voor gedeelde afleidingen. Daarnaast blijven koersdefaults, opt-out, providerlimieten, de origin-beperkte lokale koersbrug, de strikt gevalideerde gedeelde marktcache, walk-forward-arena, syntaxis, Sites-headers en statische security-/cache-eisen gedekt.
 
 Playwright bevat twaalf logische gebruikersscenario's. Over Chromium, Firefox en WebKit worden 30 tests uitgevoerd en zijn zes browserspecifieke varianten bewust overgeslagen. De tests gebruiken uitsluitend synthetische fixtures en providerantwoorden, melden iedere page-/console-exception, negeren alleen WebKits bekende Yahoo-CORS-consolegeruis en falen op requests buiten de expliciet goedgekeurde koersprovider-origins. Ze bewijzen tevens dat de themakeuze behouden blijft, beide automatische back-uproutes na wijzigingen actuele schema-4-JSON schrijven, de Firefox-route zowel via HTTP als rechtstreeks via `file://` werkt en reload en download doorloopt, dat de mobiele lay-out geen horizontale pagina-overloop veroorzaakt en dat Analyse-subnavigatie, broker-CSV-begeleiding, neutrale reconciliatiestatus en schema-4-data correct functioneren.
 
@@ -195,7 +198,7 @@ GitHub Actions levert drie gescheiden controles: `test` voor Node en bronvalidat
 1. **P1 — instrumentidentiteit:** ISIN + beurs + quotevaluta als primaire sleutel; ticker alleen als label/zoekterm. Voeg gecontroleerde symboolmigraties toe zonder historische breuk.
 2. **P1 — fiscale lots en corporate actions:** optionele FIFO/lots, return-of-capital, fusies en spin-offs met expliciete kostbasisregels.
 3. **P2 — multi-currency ledger:** afzonderlijke cashrekeningen en gevalideerde historische FX-bronnen in plaats van één handmatige rate per event.
-4. **P2 — opslagmigratie en modulegrenzen:** IndexedDB met migraties/checksums, optionele versleutelde backup, ES-modules en expliciete provideradapters.
+4. **P2 — opslagmigratie en modulegrenzen:** opgesplitste centrale marktgeschiedenis voor uitzonderlijk grote portfolios, lokale IndexedDB-cache met checksums, optionele versleutelde backup, ES-modules en expliciete provideradapters.
 5. **P2 — operationele borging:** periodieke live-smokechecks, providercontracttests, dependency-updates en een terugkerende gedocumenteerde backup-/restoreoefening.
 
 Automatische bestandsbackup, browser-E2E, een fail-closed Sites-artifact, HTTP-securityheaders, expliciete analysedatacontracten en de verplichte mergegrens zijn nu uitgevoerd. De kern bevat bewust geen automatisch beleggingsadvies meer. De eerstvolgende investering hoort instrumentidentiteit te zijn; dat vermindert het risico op een correcte berekening voor het verkeerde effect meer dan verdere modelverfijning.
