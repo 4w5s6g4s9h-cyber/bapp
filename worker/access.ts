@@ -92,9 +92,12 @@ function audienceMatches(value: unknown, expected: string): boolean {
     : Array.isArray(value) && value.some(item => item === expected);
 }
 
-async function accessJwks(teamDomain: string): Promise<JsonWebKey[] | null> {
+async function accessJwks(teamDomain: string, requestedKid = ''): Promise<JsonWebKey[] | null> {
   const cacheKey = `${teamDomain}/cdn-cgi/access/certs`;
-  if (cachedJwks?.cacheKey === cacheKey && cachedJwks.expiresAt > Date.now()) return cachedJwks.keys;
+  const cachedHasRequestedKey = !requestedKid || cachedJwks?.keys.some(key => key.kid === requestedKid);
+  if (cachedJwks?.cacheKey === cacheKey && cachedJwks.expiresAt > Date.now() && cachedHasRequestedKey) {
+    return cachedJwks.keys;
+  }
   try {
     const response = await fetch(cacheKey, { headers: { Accept: "application/json" }, redirect: "error" });
     if (!response.ok) return null;
@@ -142,7 +145,10 @@ export async function requireCloudflareAccess(
     return accessResponse("Toegangstoken is ongeldig.");
   }
 
-  const keys = await accessJwks(teamDomain);
+  // Bij keyrotatie kan een geldig nieuw `kid` arriveren voordat de korte
+  // JWKS-cache verloopt. Dan wordt éénmaal opnieuw opgehaald in plaats van
+  // de gebruiker tot dertig minuten ten onrechte te weigeren.
+  const keys = await accessJwks(teamDomain, kid);
   const jwk = keys?.find(key => key.kid === kid && key.kty === "RSA" && key.use !== "enc" && (!key.alg || key.alg === "RS256"));
   if (!jwk) return accessResponse("Toegangstoken is ongeldig.");
 

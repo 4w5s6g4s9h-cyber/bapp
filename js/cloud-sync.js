@@ -373,6 +373,15 @@ async function cloudSyncCheckRemote({ startup = false } = {}) {
       cloudSyncSetStatus('conflict');
       return false;
     }
+    // Een lege portfolio is een geldige centrale toestand. Zodra die revisie
+    // al op dit apparaat bekend is, mag hij niet opnieuw worden geïmporteerd:
+    // importPortfolioJSON herlaadt de app en zou anders een reloadlus maken.
+    if (!localHasData && !cloudSyncState.dirty && remote.revision === cloudSyncState.revision) {
+      cloudSyncRememberRemote(remote);
+      cloudSyncMarkClean();
+      cloudSyncSetStatus('ready');
+      return true;
+    }
     if (!localHasData || (!cloudSyncState.dirty && remote.revision !== cloudSyncState.revision)) {
       return cloudSyncApplyRemote(remote);
     }
@@ -455,9 +464,12 @@ async function initializePortfolioSync() {
     cloudSyncSetStatus('unsupported');
     return false;
   }
+  // Registreer vóór de eerste netwerkronde. Een aankoop of import tijdens een
+  // trage startcontrole krijgt zo altijd een dirty-markering en kan nooit
+  // stilzwijgend door een binnenkomende centrale versie worden overschreven.
+  registerCloudSyncListeners();
   cloudSyncSetStatus('checking');
   const result = await cloudSyncCheckRemote({ startup: true });
-  registerCloudSyncListeners();
   return result;
 }
 

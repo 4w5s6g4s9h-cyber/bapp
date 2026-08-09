@@ -64,6 +64,50 @@ test('leeg nieuw apparaat laadt de centrale versie zonder lokale gegevens te ove
   assert.equal(target.storage.getItem('vermogen_cloud_dirty_v1'), null);
 });
 
+test('een reeds ingelezen lege centrale portfolio veroorzaakt geen reloadlus', async () => {
+  const source = createRuntime(['js/data.js', 'js/importer.js', 'js/alerts.js']);
+  const emptyPortfolio = JSON.parse(source.evaluate('JSON.stringify(createBackupPayload([]))'));
+  const storage = new MemoryStorage();
+  storage.setItem('vermogen_cloud_revision_v1', '4');
+  const calls = [];
+  const runtime = createRuntime(runtimeFiles, {
+    storage,
+    fetchImpl: async (url, options = {}) => {
+      calls.push(options.method);
+      return Response.json({ portfolio: emptyPortfolio, revision: 4, updatedAt: '2026-08-09T11:00:00.000Z', hash: 'd'.repeat(64) });
+    },
+  });
+
+  const result = await runtime.evaluate('initializePortfolioSync()');
+  assert.equal(result, true);
+  assert.deepEqual(calls, ['GET']);
+  assert.equal(runtime.reloads(), 0);
+  assert.equal(await runtime.evaluate('cloudSyncState.status'), 'ready');
+});
+
+test('een wijziging tijdens de startcontrole blijft lokaal bij een nieuwere centrale versie', async () => {
+  const source = createRuntime(['js/data.js', 'js/importer.js', 'js/alerts.js']);
+  source.evaluate(`saveTransactions([${JSON.stringify(deposit(50))}])`);
+  const remotePortfolio = JSON.parse(source.evaluate('JSON.stringify(createBackupPayload(loadTransactions()))'));
+  let resolveGet;
+  const pendingGet = new Promise(resolve => { resolveGet = resolve; });
+  const runtime = createRuntime(runtimeFiles, {
+    fetchImpl: async (url, options = {}) => {
+      if (options.method === 'GET') return pendingGet;
+      return Response.json({ error: 'Er bestaat al een nieuwere versie op een ander apparaat.' }, { status: 409 });
+    },
+  });
+
+  const startup = runtime.evaluate('initializePortfolioSync()');
+  runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(999))}])`);
+  resolveGet(Response.json({ portfolio: remotePortfolio, revision: 5, updatedAt: '2026-08-09T11:00:00.000Z', hash: 'e'.repeat(64) }));
+
+  assert.equal(await startup, false);
+  assert.equal(runtime.reloads(), 0);
+  assert.equal(JSON.parse(runtime.storage.getItem('vermogen_transactions_v4'))[0].amount, 999);
+  assert.equal(await runtime.evaluate('cloudSyncState.status'), 'conflict');
+});
+
 test('een latere wijziging gebruikt de bekende revisie en maakt geen dubbele opslag', async () => {
   const calls = [];
   let revision = 0;
