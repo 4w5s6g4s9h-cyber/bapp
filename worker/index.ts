@@ -4,7 +4,13 @@ import handler from "vinext/server/app-router-entry";
 import { SECURITY_HEADERS } from "../scripts/sites-security-headers.mjs";
 import { handleAlphaSessionRequest, handleAlphaVantageRequest } from "./alpha-vantage";
 import { handleMarketChartRequest } from "./market-chart";
-import { handlePortfolioRequest, type PortfolioEnv } from "./portfolio";
+import {
+  handlePortfolioRequest,
+  handleSitesPortfolioAuthorizationRequest,
+  handleSitesPortfolioRequest,
+  SITES_PORTFOLIO_SYNC_HOSTNAME,
+  type PortfolioEnv,
+} from "./portfolio";
 import { getTrackerAssetResponse } from "./tracker-assets";
 
 interface Env extends PortfolioEnv {
@@ -27,6 +33,10 @@ interface ExecutionContext {
 function hardenResponse(request: Request, response: Response): Response {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  // De aparte synchronisatie-host geeft uitsluitend aan de vaste private
+  // Sites-origin een CORS-response. CORP moet die expliciet toegestane fetch
+  // niet alsnog blokkeren; andere responses behouden het same-origin-beleid.
+  if (headers.has("Access-Control-Allow-Origin")) headers.set("Cross-Origin-Resource-Policy", "cross-origin");
 
   const contentType = headers.get("Content-Type") || "";
   if (request.mode === "navigate" || contentType.includes("text/html")) {
@@ -51,6 +61,18 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    // Deze hostname is bewust geen app-shell: alleen een met een opaque
+    // apparaatkoppeling geauthenticeerde synchronisatie-aanroep is bereikbaar.
+    if (url.hostname === SITES_PORTFOLIO_SYNC_HOSTNAME) {
+      if (url.pathname === "/api/portfolio/sites") {
+        return hardenResponse(request, await handleSitesPortfolioRequest(request, env));
+      }
+      return hardenResponse(request, new Response("Niet gevonden.", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      }));
+    }
+
     if (url.pathname === "/" || url.pathname === "/tracker") {
       return hardenResponse(request, Response.redirect(new URL("/tracker/", request.url), 307));
     }
@@ -69,6 +91,10 @@ const worker = {
 
     if (url.pathname === "/api/portfolio") {
       return hardenResponse(request, await handlePortfolioRequest(request, env));
+    }
+
+    if (url.pathname === "/api/portfolio/sites-authorize") {
+      return hardenResponse(request, await handleSitesPortfolioAuthorizationRequest(request, env));
     }
 
     if (url.pathname.startsWith("/tracker/")) {

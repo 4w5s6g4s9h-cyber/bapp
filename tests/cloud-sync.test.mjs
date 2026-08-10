@@ -39,9 +39,11 @@ test('eerste lokale portfolio wordt automatisch centraal opgeslagen', async () =
   assert.equal(runtime.storage.getItem('vermogen_cloud_dirty_v1'), null);
 });
 
-test('privé-Sites gebruikt de canonieke Access-opslag zonder CORS-preflight', async () => {
+test('privé-Sites gebruikt een opaque apparaatkoppeling zonder cross-site cookie of CORS-preflight', async () => {
   const calls = [];
+  const storage = new MemoryStorage({ vermogen_sites_sync_token_v1: 'a'.repeat(64) });
   const runtime = createRuntime(runtimeFiles, {
+    storage,
     location: {
       protocol: 'https:',
       origin: 'https://vermogen-tracker.stephan3007.chatgpt.site',
@@ -49,8 +51,9 @@ test('privé-Sites gebruikt de canonieke Access-opslag zonder CORS-preflight', a
     },
     fetchImpl: async (url, options = {}) => {
       calls.push({ url: String(url), options });
-      if (options.method === 'GET') return Response.json({ portfolio: null, revision: 0, updatedAt: null, hash: null });
-      if (options.method === 'POST') return Response.json({
+      const request = JSON.parse(options.body);
+      if (request.action === 'read') return Response.json({ portfolio: null, revision: 0, updatedAt: null, hash: null });
+      if (request.action === 'write') return Response.json({
         revision: 1,
         updatedAt: '2026-08-10T10:00:00.000Z',
         hash: 'f'.repeat(64),
@@ -61,10 +64,35 @@ test('privé-Sites gebruikt de canonieke Access-opslag zonder CORS-preflight', a
   runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(175))}])`);
 
   assert.equal(await runtime.evaluate('initializePortfolioSync()'), true);
-  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST']);
-  assert.ok(calls.every(call => call.url === 'https://bapp.grandcappu.com/api/portfolio'));
-  assert.ok(calls.every(call => call.options.credentials === 'include'));
-  assert.match(calls[1].options.headers['Content-Type'], /^text\/plain/i);
+  assert.deepEqual(calls.map(call => call.options.method), ['POST', 'POST']);
+  assert.ok(calls.every(call => call.url === 'https://sync.bapp.grandcappu.com/api/portfolio/sites'));
+  assert.ok(calls.every(call => call.options.credentials === 'omit'));
+  assert.ok(calls.every(call => /^text\/plain/i.test(call.options.headers['Content-Type'])));
+  assert.ok(calls.every(call => JSON.parse(call.options.body).token === 'a'.repeat(64)));
+});
+
+test('privé-Sites vraagt alleen zonder token om koppeling en toont netwerkuitval afzonderlijk', async () => {
+  const location = {
+    protocol: 'https:',
+    origin: 'https://vermogen-tracker.stephan3007.chatgpt.site',
+    hostname: 'vermogen-tracker.stephan3007.chatgpt.site',
+  };
+  let calls = 0;
+  const unlinked = createRuntime(runtimeFiles, {
+    location,
+    fetchImpl: async () => { calls++; throw new Error('mag zonder token niet worden aangeroepen'); },
+  });
+  assert.equal(await unlinked.evaluate('initializePortfolioSync()'), false);
+  assert.equal(await unlinked.evaluate('cloudSyncState.status'), 'access');
+  assert.equal(calls, 0);
+
+  const linked = createRuntime(runtimeFiles, {
+    location,
+    storage: new MemoryStorage({ vermogen_sites_sync_token_v1: 'b'.repeat(64) }),
+    fetchImpl: async () => { throw new TypeError('netwerk offline'); },
+  });
+  assert.equal(await linked.evaluate('initializePortfolioSync()'), false);
+  assert.equal(await linked.evaluate('cloudSyncState.status'), 'error');
 });
 
 test('leeg nieuw apparaat laadt de centrale versie zonder lokale gegevens te overschrijven', async () => {

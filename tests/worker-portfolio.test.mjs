@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handlePortfolioRequest, SITES_PORTFOLIO_ORIGIN, validatePortfolioBackup } from '../worker/portfolio.ts';
+import {
+  handlePortfolioRequest,
+  handleSitesPortfolioAuthorizationRequest,
+  handleSitesPortfolioRequest,
+  SITES_PORTFOLIO_ORIGIN,
+  SITES_PORTFOLIO_SYNC_ORIGIN,
+  validatePortfolioBackup,
+} from '../worker/portfolio.ts';
 
 function canonicalPortfolio({ note = '' } = {}) {
   return {
@@ -34,6 +41,7 @@ class MemoryPortfolioDatabase {
   constructor() {
     this.state = new Map();
     this.versions = new Map();
+    this.tokens = new Map();
   }
 
   prepare(statement) {
@@ -44,6 +52,10 @@ class MemoryPortfolioDatabase {
           if (sql.startsWith('SELECT schema_version')) {
             const row = this.state.get(values[0]);
             return row ? { ...row } : null;
+          }
+          if (sql.startsWith('SELECT owner_id, expires_at FROM portfolio_site_tokens')) {
+            const row = this.tokens.get(values[0]);
+            return row ? { owner_id: row.owner_id, expires_at: row.expires_at } : null;
           }
           if (sql.startsWith('INSERT INTO portfolio_state')) {
             const [owner, schemaVersion, payload, hash, updatedAt, force, baseRevision] = values;
@@ -66,6 +78,15 @@ class MemoryPortfolioDatabase {
           throw new Error(`Onverwachte D1 first-query: ${sql}`);
         },
         run: async () => {
+          if (sql.startsWith('INSERT INTO portfolio_site_tokens')) {
+            const [tokenHash, ownerId, createdAt, expiresAt, lastUsedAt] = values;
+            this.tokens.set(tokenHash, { owner_id: ownerId, created_at: createdAt, expires_at: expiresAt, last_used_at: lastUsedAt });
+          }
+          if (sql.startsWith('UPDATE portfolio_site_tokens SET last_used_at')) {
+            const [lastUsedAt, tokenHash] = values;
+            const token = this.tokens.get(tokenHash);
+            if (token) token.last_used_at = lastUsedAt;
+          }
           if (sql.startsWith('INSERT OR REPLACE INTO portfolio_versions')) {
             const [owner, revision, payload, hash, createdAt] = values;
             this.versions.set(`${owner}:${revision}`, { payload, hash, createdAt });
@@ -88,11 +109,13 @@ function putRequest(portfolio, { baseRevision = 0, force = false, origin = 'http
   });
 }
 
-function sitesPostRequest(portfolio, { baseRevision = 0, force = false } = {}) {
-  return new Request('https://example.test/api/portfolio', {
+function sitesPostRequest(action, token, { portfolio, baseRevision = 0, force = false, contentType = 'text/plain;charset=UTF-8' } = {}) {
+  return new Request(`${SITES_PORTFOLIO_SYNC_ORIGIN}/api/portfolio/sites`, {
     method: 'POST',
-    headers: { Origin: SITES_PORTFOLIO_ORIGIN, 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: JSON.stringify({ baseRevision, portfolio, force }),
+    headers: { Origin: SITES_PORTFOLIO_ORIGIN, 'Content-Type': contentType },
+    body: JSON.stringify(action === 'read'
+      ? { action, token }
+      : { action, token, baseRevision, portfolio, force }),
   });
 }
 
@@ -146,34 +169,62 @@ test('centrale portfolio-opslag weigert cross-origin en onbekende backupstructuu
   assert.equal(rejected.status, 400);
 });
 
-test('privé-Sites gebruikt dezelfde centrale portfolio via een eenvoudige CORS-route', async () => {
+test('privé-Sites krijgt na Access een opaque apparaatkoppeling voor dezelfde centrale portfolio', async () => {
   const database = new MemoryPortfolioDatabase();
-  const first = await handlePortfolioRequest(sitesPostRequest(canonicalPortfolio()), env(database), identity);
-  assert.equal(first.status, 200);
-  assert.equal(first.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
-  assert.equal(first.headers.get('access-control-allow-credentials'), 'true');
-  assert.match(first.headers.get('vary') || '', /origin/i);
-
-  const read = await handlePortfolioRequest(
-    new Request('https://example.test/api/portfolio', { headers: { Origin: SITES_PORTFOLIO_ORIGIN } }),
+  const authorization = await handleSitesPortfolioAuthorizationRequest(
+    new Request(`https://example.test/api/portfolio/sites-authorize?return_to=${encodeURIComponent(`${SITES_PORTFOLIO_ORIGIN}/tracker/`)}`),
     env(database),
     identity,
+  );
+  assert.equal(authorization.status, 303);
+  assert.equal(database.tokens.size, 1);
+  const location = new URL(authorization.headers.get('location'));
+  assert.equal(location.origin, SITES_PORTFOLIO_ORIGIN);
+  assert.equal(location.pathname, '/tracker/');
+  const token = new URLSearchParams(location.hash.slice(1)).get('portfolio_sync_token');
+  assert.match(token, /^[a-f0-9]{64}$/);
+
+  const first = await handleSitesPortfolioRequest(
+    sitesPostRequest('write', token, { portfolio: canonicalPortfolio() }),
+    env(database),
+  );
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
+  assert.equal(first.headers.get('access-control-allow-credentials'), null);
+  assert.match(first.headers.get('vary') || '', /origin/i);
+
+  const read = await handleSitesPortfolioRequest(
+    sitesPostRequest('read', token),
+    env(database),
   );
   assert.equal(read.status, 200);
   assert.equal(read.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
   assert.equal((await read.json()).portfolio.state.transactions[0].amount, 100);
 
-  const invalidContentType = await handlePortfolioRequest(
-    new Request('https://example.test/api/portfolio', {
-      method: 'POST',
-      headers: { Origin: SITES_PORTFOLIO_ORIGIN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseRevision: 1, portfolio: canonicalPortfolio(), force: false }),
-    }),
+  const canonicalRead = await handlePortfolioRequest(new Request('https://example.test/api/portfolio'), env(database), identity);
+  assert.equal((await canonicalRead.json()).portfolio.state.transactions[0].amount, 100);
+
+  const invalidContentType = await handleSitesPortfolioRequest(
+    sitesPostRequest('write', token, { portfolio: canonicalPortfolio(), baseRevision: 1, contentType: 'application/json' }),
     env(database),
-    identity,
   );
   assert.equal(invalidContentType.status, 415);
   assert.equal(invalidContentType.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
+
+  const unknownToken = await handleSitesPortfolioRequest(sitesPostRequest('read', '0'.repeat(64)), env(database));
+  assert.equal(unknownToken.status, 401);
+  assert.equal(unknownToken.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
+});
+
+test('Sites-koppeling weigert een vreemd terugkeeradres voordat een token wordt uitgegeven', async () => {
+  const database = new MemoryPortfolioDatabase();
+  const rejected = await handleSitesPortfolioAuthorizationRequest(
+    new Request('https://example.test/api/portfolio/sites-authorize?return_to=https%3A%2F%2Fevil.example%2F'),
+    env(database),
+    identity,
+  );
+  assert.equal(rejected.status, 400);
+  assert.equal(database.tokens.size, 0);
 });
 
 test('centrale portfolio-opslag vereist Access en een geconfigureerde database', async () => {

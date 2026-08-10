@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://bapp.grandcappu.com http://127.0.0.1:8643 https://api.coingecko.com https://query1.finance.yahoo.com https://www.alphavantage.co https://api.frankfurter.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sync.bapp.grandcappu.com http://127.0.0.1:8643 https://api.coingecko.com https://query1.finance.yahoo.com https://www.alphavantage.co https://api.frankfurter.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
 <title>Bapp — Beleggingen Tracker</title>
 <meta name="theme-color" content="#0a0c14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<script src="js/theme.js?v=46"></script>
-<link rel="stylesheet" href="css/style.css?v=46">
+<script src="js/theme.js?v=47"></script>
+<link rel="stylesheet" href="css/style.css?v=47">
 </head>
 <body>
 
@@ -67,7 +67,7 @@
     <section class="view active" id="view-dashboard">
       <header class="view-header">
         <div>
-          <h1>Goedendag 👋 <span class="tag tag-live" id="live-badge" style="display:none">● koersdata</span> <span class="tag tag-version" id="app-version" title="Huidige geladen appversie" aria-label="Appversie 46">v46</span> <span class="tag tag-alert" id="alert-chip" style="display:none"></span></h1>
+          <h1>Goedendag 👋 <span class="tag tag-live" id="live-badge" style="display:none">● koersdata</span> <span class="tag tag-version" id="app-version" title="Huidige geladen appversie" aria-label="Appversie 47">v47</span> <span class="tag tag-alert" id="alert-chip" style="display:none"></span></h1>
           <p class="subtitle" id="today-date"></p>
         </div>
         <button class="btn btn-primary" id="btn-new-tx">+ Nieuwe transactie</button>
@@ -603,11 +603,11 @@
         <div class="backup-link-panel cloud-sync-panel">
           <div>
             <b>☁ Centrale portfolio</b>
-            <p class="explain">Je volledige portfolio wordt automatisch met je eigen beveiligde Cloudflare-account gesynchroniseerd. Een nieuw apparaat haalt die versie bij openen op; wijzigingen, imports en koershistorie worden daarna automatisch bijgewerkt. In de privé-Sites-app meld je je hiervoor eenmalig via de canonieke app aan. De browser houdt daarnaast een lokale werkkopie voor tijdelijk offline gebruik.</p>
+            <p class="explain">Je volledige portfolio wordt automatisch met je eigen beveiligde Cloudflare-account gesynchroniseerd. Een nieuw apparaat haalt die versie bij openen op; wijzigingen, imports en koershistorie worden daarna automatisch bijgewerkt. In de privé-Sites-app koppel je ieder apparaat één keer via de canonieke app; je hoeft geen sleutel in te voeren. De browser houdt daarnaast een lokale werkkopie voor tijdelijk offline gebruik.</p>
           </div>
           <div class="settings-actions backup-actions">
             <button class="btn btn-primary" id="set-sync-now">☁ Nu synchroniseren</button>
-            <button class="btn btn-ghost" id="set-sync-login" hidden>↗ Aanmelden voor centrale sync</button>
+            <button class="btn btn-ghost" id="set-sync-login" hidden>↗ Koppel centrale portfolio</button>
             <button class="btn btn-ghost" id="set-sync-load" hidden>⇩ Centrale versie laden</button>
             <button class="btn btn-ghost btn-danger" id="set-sync-overwrite" hidden>↑ Mijn lokale versie behouden</button>
           </div>
@@ -777,17 +777,17 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=46"></script>
-<script src="js/ml.js?v=46"></script>
-<script src="js/charts.js?v=46"></script>
-<script src="js/portfolio-math.js?v=46"></script>
-<script src="js/backtest.js?v=46"></script>
-<script src="js/catalog.js?v=46"></script>
-<script src="js/dca.js?v=46"></script>
-<script src="js/importer.js?v=46"></script>
-<script src="js/alerts.js?v=46"></script>
-<script src="js/backup.js?v=46"></script>
-<script src="js/cloud-sync.js?v=46"></script>
-<script src="js/app.js?v=46"></script>
+<script src="js/data.js?v=47"></script>
+<script src="js/ml.js?v=47"></script>
+<script src="js/charts.js?v=47"></script>
+<script src="js/portfolio-math.js?v=47"></script>
+<script src="js/backtest.js?v=47"></script>
+<script src="js/catalog.js?v=47"></script>
+<script src="js/dca.js?v=47"></script>
+<script src="js/importer.js?v=47"></script>
+<script src="js/alerts.js?v=47"></script>
+<script src="js/backup.js?v=47"></script>
+<script src="js/cloud-sync.js?v=47"></script>
+<script src="js/app.js?v=47"></script>
 </body>
 </html>

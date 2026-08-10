@@ -9,13 +9,15 @@
 
 const CLOUD_SYNC_CANONICAL_ORIGIN = 'https://bapp.grandcappu.com';
 const CLOUD_SYNC_SITES_ORIGIN = 'https://vermogen-tracker.stephan3007.chatgpt.site';
-const CLOUD_SYNC_CANONICAL_APP_URL = `${CLOUD_SYNC_CANONICAL_ORIGIN}/tracker/`;
+const CLOUD_SYNC_SITES_API = 'https://sync.bapp.grandcappu.com/api/portfolio/sites';
+const CLOUD_SYNC_SITES_TOKEN_KEY = 'vermogen_sites_sync_token_v1';
+const CLOUD_SYNC_SITES_AUTHORIZED_MESSAGE = 'bapp-sites-sync-authorized';
 
 /*
  * De private Sites-versie heeft een andere browser-origin dan de canonieke
- * Cloudflare-app. Daar loopt de synchronisatie rechtstreeks naar de
- * canonieke, Access-beveiligde API. Alle andere omgevingen houden de
- * relatieve route aan.
+ * Cloudflare-app. Daar loopt de synchronisatie naar een strikt beperkte
+ * sync-host met een na Access-login uitgegeven apparaat-token. Alle andere
+ * omgevingen houden de relatieve route aan.
  */
 function cloudSyncUsesCanonicalGateway() {
   return typeof location !== 'undefined'
@@ -24,17 +26,17 @@ function cloudSyncUsesCanonicalGateway() {
 
 function cloudSyncEndpoint() {
   return cloudSyncUsesCanonicalGateway()
-    ? `${CLOUD_SYNC_CANONICAL_ORIGIN}/api/portfolio`
+    ? CLOUD_SYNC_SITES_API
     : '/api/portfolio';
 }
 
 function cloudSyncCredentials() {
-  return cloudSyncUsesCanonicalGateway() ? 'include' : 'same-origin';
+  return cloudSyncUsesCanonicalGateway() ? 'omit' : 'same-origin';
 }
 
 function cloudSyncWriteMethod() {
-  // POST + text/plain blijft een simpele CORS-aanvraag. Cloudflare Access kan
-  // OPTIONS-aanvragen immers niet met een browsercookie verifiëren.
+  // POST + text/plain blijft een simpele CORS-aanvraag. De Sites-route gebruikt
+  // bewust geen cross-site Access-cookie en dus ook geen CORS-preflight.
   return cloudSyncUsesCanonicalGateway() ? 'POST' : 'PUT';
 }
 
@@ -96,6 +98,22 @@ function cloudSyncStorageSet(key, value) {
 function cloudSyncStorageRemove(key) {
   try { localStorage.removeItem(key); }
   catch (error) { /* lokale opslag blijft best-effort */ }
+}
+
+function cloudSyncSitesToken() {
+  const token = cloudSyncStorageGet(CLOUD_SYNC_SITES_TOKEN_KEY);
+  return /^[a-f0-9]{64}$/i.test(token) ? token : '';
+}
+
+function cloudSyncSitesAuthorizationMissing() {
+  return cloudSyncUsesCanonicalGateway() && !cloudSyncSitesToken();
+}
+
+function cloudSyncSitesAuthorizationUrl({ popup = false } = {}) {
+  const url = new URL(`${CLOUD_SYNC_CANONICAL_ORIGIN}/api/portfolio/sites-authorize`);
+  url.searchParams.set('return_to', `${CLOUD_SYNC_SITES_ORIGIN}/tracker/`);
+  if (popup) url.searchParams.set('popup', '1');
+  return url.href;
 }
 
 function cloudSyncSupported() {
@@ -178,7 +196,7 @@ function cloudSyncPresentation() {
     return {
       tone: 'has-warning',
       text: cloudSyncUsesCanonicalGateway()
-        ? 'Meld je eenmalig aan via de canonieke app bij Cloudflare Access. Daarna gebruikt deze Sites-app dezelfde centrale portfolio.'
+        ? 'Koppel deze Sites-app eenmalig via de canonieke app. Daarna gebruikt hij veilig dezelfde centrale portfolio, ook in browsers die cross-site cookies blokkeren.'
         : 'Centrale synchronisatie wacht op een geldige Cloudflare Access-aanmelding. De lokale browserkopie blijft intact.',
       central: false,
     };
@@ -250,10 +268,7 @@ function cloudSyncErrorMessage(error) {
 function cloudSyncNeedsAccess(error) {
   const status = Number(error?.status);
   if (status === 401 || status === 403) return true;
-  // Een browser verbergt een Access-loginredirect tijdens een cross-origin
-  // fetch als CORS-fout. In de Sites-app betekent een fout zonder HTTP-status
-  // daarom eerst: open de canonieke app om de Access-cookie te verkrijgen.
-  return cloudSyncUsesCanonicalGateway() && !Number.isFinite(status);
+  return false;
 }
 
 async function cloudSyncReadResponse(response) {
@@ -280,7 +295,13 @@ async function cloudSyncReadResponse(response) {
 }
 
 async function cloudSyncFetchRemote() {
-  const response = await fetch(CLOUD_SYNC_API, {
+  const sitesGateway = cloudSyncUsesCanonicalGateway();
+  const response = await fetch(CLOUD_SYNC_API, sitesGateway ? {
+    method: 'POST',
+    credentials: cloudSyncCredentials(),
+    headers: { 'Content-Type': cloudSyncWriteContentType() },
+    body: JSON.stringify({ action: 'read', token: cloudSyncSitesToken() }),
+  } : {
     method: 'GET',
     credentials: cloudSyncCredentials(),
     headers: { Accept: 'application/json' },
@@ -336,6 +357,10 @@ async function syncPortfolioNow({ force = false } = {}) {
     cloudSyncSetStatus('unsupported');
     return false;
   }
+  if (cloudSyncSitesAuthorizationMissing()) {
+    cloudSyncSetStatus('access');
+    return false;
+  }
   if (cloudSyncState.status === 'conflict' && !force) return false;
   if (cloudSyncState.syncPromise) return cloudSyncState.syncPromise;
   // Een geplande timer kan afgaan nadat een handmatige synchronisatie al
@@ -346,11 +371,14 @@ async function syncPortfolioNow({ force = false } = {}) {
   const generation = cloudSyncState.changeGeneration;
   let requestBody;
   try {
-    requestBody = JSON.stringify({
+    const write = {
       baseRevision: cloudSyncState.revision,
       portfolio: createBackupPayload(loadTransactions()),
       force: force === true,
-    });
+    };
+    requestBody = cloudSyncUsesCanonicalGateway()
+      ? JSON.stringify({ action: 'write', token: cloudSyncSitesToken(), ...write })
+      : JSON.stringify(write);
     if (new TextEncoder().encode(requestBody).byteLength > CLOUD_SYNC_MAX_BYTES) {
       throw new Error('Deze volledige backup is te groot voor centrale opslag (maximaal 1,75 MB). Je lokale kopie en JSON-export blijven intact.');
     }
@@ -401,6 +429,10 @@ async function syncPortfolioNow({ force = false } = {}) {
 
 async function cloudSyncCheckRemote({ startup = false } = {}) {
   if (!cloudSyncSupported() || cloudSyncState.syncPromise || cloudSyncState.status === 'conflict') return false;
+  if (cloudSyncSitesAuthorizationMissing()) {
+    cloudSyncSetStatus('access');
+    return false;
+  }
   cloudSyncState.lastCheckAt = Date.now();
   try {
     const remote = await cloudSyncFetchRemote();
@@ -445,6 +477,10 @@ async function cloudSyncCheckRemote({ startup = false } = {}) {
 
 async function loadCentralPortfolio() {
   if (!cloudSyncSupported()) return false;
+  if (cloudSyncSitesAuthorizationMissing()) {
+    cloudSyncSetStatus('access');
+    return false;
+  }
   if (cloudSyncHasMeaningfulLocalState() && typeof confirm === 'function'
     && !confirm('De centrale versie vervangt de lokale kopie op dit apparaat. Doorgaan?')) return false;
   cloudSyncSetStatus('checking');
@@ -501,6 +537,38 @@ function registerCloudSyncListeners() {
   startCloudSyncPolling();
 }
 
+function cloudSyncConsumeSitesAuthorization() {
+  if (!cloudSyncUsesCanonicalGateway() || typeof window === 'undefined') return false;
+  const fragment = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+  const token = fragment.get('portfolio_sync_token') || '';
+  const closePopup = fragment.get('portfolio_sync_popup') === '1';
+  if (!/^[a-f0-9]{64}$/i.test(token) || !cloudSyncStorageSet(CLOUD_SYNC_SITES_TOKEN_KEY, token)) return false;
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.hash = '';
+  if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+    history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}`);
+  }
+  if (window.opener && window.opener !== window) {
+    window.opener.postMessage({ type: CLOUD_SYNC_SITES_AUTHORIZED_MESSAGE }, CLOUD_SYNC_SITES_ORIGIN);
+  }
+  if (closePopup) setTimeout(() => window.close(), 80);
+  return true;
+}
+
+function cloudSyncHandleSitesAuthorizationMessage(event) {
+  if (!cloudSyncUsesCanonicalGateway() || event?.origin !== CLOUD_SYNC_SITES_ORIGIN
+    || event?.data?.type !== CLOUD_SYNC_SITES_AUTHORIZED_MESSAGE || !cloudSyncSitesToken()) return;
+  cloudSyncSetStatus('checking');
+  cloudSyncCheckRemote({ startup: true }).catch(() => false);
+}
+
+function cloudSyncHandleSitesAuthorizationStorage(event) {
+  if (!cloudSyncUsesCanonicalGateway() || event?.key !== CLOUD_SYNC_SITES_TOKEN_KEY
+    || !/^[a-f0-9]{64}$/i.test(String(event?.newValue || ''))) return;
+  cloudSyncSetStatus('checking');
+  cloudSyncCheckRemote({ startup: true }).catch(() => false);
+}
+
 /** Start één veilige synchronisatie bij iedere geopende privé-app. */
 async function initializePortfolioSync() {
   if (cloudSyncState.started) return cloudSyncState.syncPromise || true;
@@ -521,6 +589,10 @@ async function initializePortfolioSync() {
 
 function bindPortfolioSyncControls() {
   if (typeof document === 'undefined') return;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('message', cloudSyncHandleSitesAuthorizationMessage);
+    window.addEventListener('storage', cloudSyncHandleSitesAuthorizationStorage);
+  }
   document.querySelector('#set-sync-now')?.addEventListener('click', async () => {
     const ok = await syncPortfolioNow();
     if (ok && typeof toast === 'function') toast('☁ Centrale portfolio bijgewerkt');
@@ -532,9 +604,11 @@ function bindPortfolioSyncControls() {
   });
   document.querySelector('#set-sync-login')?.addEventListener('click', () => {
     if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(CLOUD_SYNC_CANONICAL_APP_URL, '_blank', 'noopener,noreferrer');
+      const popup = window.open(cloudSyncSitesAuthorizationUrl({ popup: true }), 'bapp-sites-sync', 'popup,width=520,height=680');
+      if (!popup && typeof window.location?.assign === 'function') window.location.assign(cloudSyncSitesAuthorizationUrl());
     }
   });
 }
 
+cloudSyncConsumeSitesAuthorization();
 bindPortfolioSyncControls();

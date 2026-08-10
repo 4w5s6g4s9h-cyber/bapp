@@ -6,7 +6,7 @@ De enige ondersteunde productieomgeving is de eigen Cloudflare Worker:
 
 <https://bapp.grandcappu.com>
 
-Cloudflare Access bewaakt de toegang met een policy op één e-mailadres. De tracker heeft een lokale browserwerkkopie én een centrale, per Access-gebruiker afgescheiden D1-versie van de volledige schema-4-backup. De Worker valideert het Access-token nogmaals voordat een portfolio-API-aanroep de D1-binding kan lezen of schrijven. Browseropslag is origin-gebonden. De private Codex Sites-app mag uitsluitend met browsercredentials via een eenvoudige, exact toegestane CORS-route naar die canonieke API schrijven; de eerste keer opent de gebruiker daarom de canonieke app in dezelfde browser en meldt zich daar via Access aan. Andere origins, localhost, `file://` en GitHub Pages kunnen de centrale versie niet gebruiken.
+Cloudflare Access bewaakt de canonieke app met een policy op één e-mailadres. De tracker heeft een lokale browserwerkkopie én een centrale, per Access-gebruiker afgescheiden D1-versie van de volledige schema-4-backup. De Worker valideert het Access-token nogmaals voordat de canonieke portfolio-API de D1-binding kan lezen of schrijven. Browseropslag is origin-gebonden. De private Codex Sites-app gebruikt daarom geen cross-site cookie: ieder apparaat ontvangt na een top-level Access-aanmelding een random 256-bits token via een URL-fragment. Alleen de hash, Access-eigenaar en vervaldatum staan in D1. `sync.bapp.grandcappu.com` accepteert vervolgens uitsluitend eenvoudige POST-aanvragen vanaf de vaste Sites-origin met zo'n geldig token en serveert op alle andere paden 404. Andere origins, localhost, `file://` en GitHub Pages kunnen de centrale versie niet gebruiken.
 
 ## Publicatieketen
 
@@ -25,7 +25,7 @@ Rechtstreeks publiceren vanuit een niet-gepushte werkmap is niet toegestaan. Tok
 
 De publieke `/tracker/`-route bevat zelf geen direct onderschepbare statische bestanden: de 18 allowlistbestanden zijn als tekst in de Sites-worker gebundeld en iedere trackerresponse krijgt daar haar headers. Eén projectgestuurde configuratie levert daarnaast dezelfde beveiligingsheaders via de statische-assetregels als tweede verdedigingslaag voor overige assets:
 
-- CSP met een gesloten standaard, expliciete koersproviders en `frame-ancestors 'none'`;
+- CSP met een gesloten standaard, expliciete koersproviders, de afzonderlijke sync-host en `frame-ancestors 'none'`;
 - `X-Content-Type-Options: nosniff`;
 - `Referrer-Policy: no-referrer`;
 - HSTS voor uitsluitend HTTPS na de eerste beveiligde verbinding;
@@ -45,7 +45,8 @@ Voor iedere release:
 3. Controleer dat alleen bedoelde bronbestanden zijn gewijzigd.
 4. Publiceer via een pull request; de drie CI-controles moeten groen zijn.
 5. Maak en publiceer de Sites-versie uitsluitend van de gemergede commit.
-6. Controleer na publicatie de hoofdpagina, importpreview, Instellingen, de centrale synchronisatiestatus en de responseheaders. Verander daarbij geen echte portefeuillegegevens.
+6. Controleer dat `sync.bapp.grandcappu.com` alleen de token-POST-route aanbiedt, een onbekend token met 401 weigert en geen Cloudflare Access-loginredirect geeft.
+7. Controleer daarna de hoofdpagina, importpreview, Instellingen, de eenmalige Sites-koppeling, de centrale synchronisatiestatus en de responseheaders. Verander daarbij geen echte portefeuillegegevens.
 
 ## Rollback en incidenten
 
