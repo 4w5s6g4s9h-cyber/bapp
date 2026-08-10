@@ -39,6 +39,34 @@ test('eerste lokale portfolio wordt automatisch centraal opgeslagen', async () =
   assert.equal(runtime.storage.getItem('vermogen_cloud_dirty_v1'), null);
 });
 
+test('privé-Sites gebruikt de canonieke Access-opslag zonder CORS-preflight', async () => {
+  const calls = [];
+  const runtime = createRuntime(runtimeFiles, {
+    location: {
+      protocol: 'https:',
+      origin: 'https://vermogen-tracker.stephan3007.chatgpt.site',
+      hostname: 'vermogen-tracker.stephan3007.chatgpt.site',
+    },
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (options.method === 'GET') return Response.json({ portfolio: null, revision: 0, updatedAt: null, hash: null });
+      if (options.method === 'POST') return Response.json({
+        revision: 1,
+        updatedAt: '2026-08-10T10:00:00.000Z',
+        hash: 'f'.repeat(64),
+      });
+      throw new Error('Onverwachte methode');
+    },
+  });
+  runtime.evaluate(`saveTransactions([${JSON.stringify(deposit(175))}])`);
+
+  assert.equal(await runtime.evaluate('initializePortfolioSync()'), true);
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST']);
+  assert.ok(calls.every(call => call.url === 'https://bapp.grandcappu.com/api/portfolio'));
+  assert.ok(calls.every(call => call.options.credentials === 'include'));
+  assert.match(calls[1].options.headers['Content-Type'], /^text\/plain/i);
+});
+
 test('leeg nieuw apparaat laadt de centrale versie zonder lokale gegevens te overschrijven', async () => {
   const source = createRuntime(['js/data.js', 'js/importer.js', 'js/alerts.js']);
   source.evaluate(`saveTransactions([${JSON.stringify(deposit(250))}])`);

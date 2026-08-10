@@ -7,7 +7,42 @@
    zonder dat een portfolio ooit in de publieke appbundle terechtkomt.
    ============================================================ */
 
-const CLOUD_SYNC_API = '/api/portfolio';
+const CLOUD_SYNC_CANONICAL_ORIGIN = 'https://bapp.grandcappu.com';
+const CLOUD_SYNC_SITES_ORIGIN = 'https://vermogen-tracker.stephan3007.chatgpt.site';
+const CLOUD_SYNC_CANONICAL_APP_URL = `${CLOUD_SYNC_CANONICAL_ORIGIN}/tracker/`;
+
+/*
+ * De private Sites-versie heeft een andere browser-origin dan de canonieke
+ * Cloudflare-app. Daar loopt de synchronisatie rechtstreeks naar de
+ * canonieke, Access-beveiligde API. Alle andere omgevingen houden de
+ * relatieve route aan.
+ */
+function cloudSyncUsesCanonicalGateway() {
+  return typeof location !== 'undefined'
+    && String(location.origin || '').replace(/\/$/, '') === CLOUD_SYNC_SITES_ORIGIN;
+}
+
+function cloudSyncEndpoint() {
+  return cloudSyncUsesCanonicalGateway()
+    ? `${CLOUD_SYNC_CANONICAL_ORIGIN}/api/portfolio`
+    : '/api/portfolio';
+}
+
+function cloudSyncCredentials() {
+  return cloudSyncUsesCanonicalGateway() ? 'include' : 'same-origin';
+}
+
+function cloudSyncWriteMethod() {
+  // POST + text/plain blijft een simpele CORS-aanvraag. Cloudflare Access kan
+  // OPTIONS-aanvragen immers niet met een browsercookie verifiëren.
+  return cloudSyncUsesCanonicalGateway() ? 'POST' : 'PUT';
+}
+
+function cloudSyncWriteContentType() {
+  return cloudSyncUsesCanonicalGateway() ? 'text/plain;charset=UTF-8' : 'application/json';
+}
+
+const CLOUD_SYNC_API = cloudSyncEndpoint();
 const CLOUD_SYNC_REVISION_KEY = 'vermogen_cloud_revision_v1';
 const CLOUD_SYNC_UPDATED_AT_KEY = 'vermogen_cloud_updated_at_v1';
 const CLOUD_SYNC_HASH_KEY = 'vermogen_cloud_hash_v1';
@@ -142,7 +177,9 @@ function cloudSyncPresentation() {
   if (cloudSyncState.status === 'access') {
     return {
       tone: 'has-warning',
-      text: 'Centrale synchronisatie wacht op een geldige Cloudflare Access-aanmelding. De lokale browserkopie blijft intact.',
+      text: cloudSyncUsesCanonicalGateway()
+        ? 'Meld je eenmalig aan via de canonieke app bij Cloudflare Access. Daarna gebruikt deze Sites-app dezelfde centrale portfolio.'
+        : 'Centrale synchronisatie wacht op een geldige Cloudflare Access-aanmelding. De lokale browserkopie blijft intact.',
       central: false,
     };
   }
@@ -175,6 +212,8 @@ function renderPortfolioSyncStatus() {
   const overwrite = document.querySelector('#set-sync-overwrite');
   if (load) load.hidden = cloudSyncState.status !== 'conflict';
   if (overwrite) overwrite.hidden = cloudSyncState.status !== 'conflict';
+  const login = document.querySelector('#set-sync-login');
+  if (login) login.hidden = !cloudSyncUsesCanonicalGateway() || cloudSyncState.status !== 'access';
   const modeNote = document.querySelector('#mode-note');
   if (modeNote && typeof networkConsentEnabled === 'function') {
     modeNote.textContent = `${portfolioStorageSummary()} · netwerk ${networkConsentEnabled() ? 'aan' : 'uit'}`;
@@ -208,6 +247,15 @@ function cloudSyncErrorMessage(error) {
   return cloudSyncText(error?.message || error || 'onbekende netwerkfout');
 }
 
+function cloudSyncNeedsAccess(error) {
+  const status = Number(error?.status);
+  if (status === 401 || status === 403) return true;
+  // Een browser verbergt een Access-loginredirect tijdens een cross-origin
+  // fetch als CORS-fout. In de Sites-app betekent een fout zonder HTTP-status
+  // daarom eerst: open de canonieke app om de Access-cookie te verkrijgen.
+  return cloudSyncUsesCanonicalGateway() && !Number.isFinite(status);
+}
+
 async function cloudSyncReadResponse(response) {
   const contentType = String(response.headers?.get('content-type') || '').toLowerCase();
   if (response.ok && !contentType.includes('application/json')) {
@@ -234,8 +282,7 @@ async function cloudSyncReadResponse(response) {
 async function cloudSyncFetchRemote() {
   const response = await fetch(CLOUD_SYNC_API, {
     method: 'GET',
-    credentials: 'same-origin',
-    cache: 'no-store',
+    credentials: cloudSyncCredentials(),
     headers: { Accept: 'application/json' },
   });
   const payload = await cloudSyncReadResponse(response);
@@ -316,10 +363,9 @@ async function syncPortfolioNow({ force = false } = {}) {
   cloudSyncState.syncPromise = (async () => {
     try {
       const response = await fetch(CLOUD_SYNC_API, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        method: cloudSyncWriteMethod(),
+        credentials: cloudSyncCredentials(),
+        headers: { Accept: 'application/json', 'Content-Type': cloudSyncWriteContentType() },
         body: requestBody,
       });
       const payload = await cloudSyncReadResponse(response);
@@ -342,7 +388,7 @@ async function syncPortfolioNow({ force = false } = {}) {
         cloudSyncSetStatus('conflict');
         return false;
       }
-      if (Number(error?.status) === 401 || Number(error?.status) === 403) cloudSyncSetStatus('access');
+      if (cloudSyncNeedsAccess(error)) cloudSyncSetStatus('access');
       else cloudSyncSetStatus('error', cloudSyncErrorMessage(error));
       if (cloudSyncState.dirty) cloudSyncSchedule(CLOUD_SYNC_RETRY_MS);
       return false;
@@ -390,7 +436,7 @@ async function cloudSyncCheckRemote({ startup = false } = {}) {
     cloudSyncSetStatus('ready');
     return true;
   } catch (error) {
-    if (Number(error?.status) === 401 || Number(error?.status) === 403) cloudSyncSetStatus('access');
+    if (cloudSyncNeedsAccess(error)) cloudSyncSetStatus('access');
     else cloudSyncSetStatus('error', cloudSyncErrorMessage(error));
     if (!startup && cloudSyncState.dirty) cloudSyncSchedule(CLOUD_SYNC_RETRY_MS);
     return false;
@@ -412,7 +458,7 @@ async function loadCentralPortfolio() {
     }
     return cloudSyncApplyRemote(remote);
   } catch (error) {
-    if (Number(error?.status) === 401 || Number(error?.status) === 403) cloudSyncSetStatus('access');
+    if (cloudSyncNeedsAccess(error)) cloudSyncSetStatus('access');
     else cloudSyncSetStatus('error', cloudSyncErrorMessage(error));
     return false;
   }
@@ -483,6 +529,11 @@ function bindPortfolioSyncControls() {
   document.querySelector('#set-sync-overwrite')?.addEventListener('click', async () => {
     const ok = await overwriteCentralPortfolio();
     if (ok && typeof toast === 'function') toast('☁ Lokale versie centraal opgeslagen');
+  });
+  document.querySelector('#set-sync-login')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(CLOUD_SYNC_CANONICAL_APP_URL, '_blank', 'noopener,noreferrer');
+    }
   });
 }
 

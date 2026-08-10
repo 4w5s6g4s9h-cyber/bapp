@@ -16,7 +16,7 @@ export class MemoryStorage {
   snapshot() { return Object.fromEntries(this.data); }
 }
 
-export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl, now } = {}) {
+export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl, now, location: runtimeLocation } = {}) {
   let fetchCalls = 0;
   let reloads = 0;
   const HostDate = Date;
@@ -27,15 +27,17 @@ export function createRuntime(files, { storage = new MemoryStorage(), fetchImpl,
     constructor(...args) { super(...(args.length ? args : [currentTime()])); }
     static now() { return currentTime(); }
   }
+  const location = {
+    protocol: 'https:',
+    origin: 'https://example.test',
+    hostname: 'example.test',
+    reload() { reloads++; },
+    ...runtimeLocation,
+  };
   const context = vm.createContext({
     console,
     localStorage: storage,
-    location: {
-      protocol: 'https:',
-      origin: 'https://example.test',
-      hostname: 'example.test',
-      reload() { reloads++; },
-    },
+    location,
     setTimeout,
     clearTimeout,
     AbortController,
