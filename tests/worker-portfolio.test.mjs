@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handlePortfolioRequest, validatePortfolioBackup } from '../worker/portfolio.ts';
+import { handlePortfolioRequest, SITES_PORTFOLIO_ORIGIN, validatePortfolioBackup } from '../worker/portfolio.ts';
 
 function canonicalPortfolio({ note = '' } = {}) {
   return {
@@ -88,6 +88,14 @@ function putRequest(portfolio, { baseRevision = 0, force = false, origin = 'http
   });
 }
 
+function sitesPostRequest(portfolio, { baseRevision = 0, force = false } = {}) {
+  return new Request('https://example.test/api/portfolio', {
+    method: 'POST',
+    headers: { Origin: SITES_PORTFOLIO_ORIGIN, 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({ baseRevision, portfolio, force }),
+  });
+}
+
 test('centrale portfolio-opslag gebruikt versies en voorkomt stille conflicten', async () => {
   const database = new MemoryPortfolioDatabase();
   const first = await handlePortfolioRequest(putRequest(canonicalPortfolio()), env(database), identity);
@@ -136,6 +144,36 @@ test('centrale portfolio-opslag weigert cross-origin en onbekende backupstructuu
   assert.equal(validatePortfolioBackup(invalid), false);
   const rejected = await handlePortfolioRequest(putRequest(invalid), env(database), identity);
   assert.equal(rejected.status, 400);
+});
+
+test('privé-Sites gebruikt dezelfde centrale portfolio via een eenvoudige CORS-route', async () => {
+  const database = new MemoryPortfolioDatabase();
+  const first = await handlePortfolioRequest(sitesPostRequest(canonicalPortfolio()), env(database), identity);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
+  assert.equal(first.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(first.headers.get('vary') || '', /origin/i);
+
+  const read = await handlePortfolioRequest(
+    new Request('https://example.test/api/portfolio', { headers: { Origin: SITES_PORTFOLIO_ORIGIN } }),
+    env(database),
+    identity,
+  );
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
+  assert.equal((await read.json()).portfolio.state.transactions[0].amount, 100);
+
+  const invalidContentType = await handlePortfolioRequest(
+    new Request('https://example.test/api/portfolio', {
+      method: 'POST',
+      headers: { Origin: SITES_PORTFOLIO_ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseRevision: 1, portfolio: canonicalPortfolio(), force: false }),
+    }),
+    env(database),
+    identity,
+  );
+  assert.equal(invalidContentType.status, 415);
+  assert.equal(invalidContentType.headers.get('access-control-allow-origin'), SITES_PORTFOLIO_ORIGIN);
 });
 
 test('centrale portfolio-opslag vereist Access en een geconfigureerde database', async () => {

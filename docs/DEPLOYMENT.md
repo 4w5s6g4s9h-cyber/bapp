@@ -6,7 +6,7 @@ De enige ondersteunde productieomgeving is de eigen Cloudflare Worker:
 
 <https://bapp.grandcappu.com>
 
-Cloudflare Access bewaakt de toegang met een policy op één e-mailadres. De tracker heeft een lokale browserwerkkopie én een centrale, per Access-gebruiker afgescheiden D1-versie van de volledige schema-4-backup. De Worker valideert het Access-token nogmaals voordat een portfolio-API-aanroep de D1-binding kan lezen of schrijven. Browseropslag is origin-gebonden; localhost, `file://`, de voormalige Codex Sites-origin en de oude GitHub Pages-origin kunnen de centrale versie niet gebruiken. Een verhuizing van zo'n oude origin vraagt dus eenmalig een export en import van de JSON-back-up in de canonieke app.
+Cloudflare Access bewaakt de toegang met een policy op één e-mailadres. De tracker heeft een lokale browserwerkkopie én een centrale, per Access-gebruiker afgescheiden D1-versie van de volledige schema-4-backup. De Worker valideert het Access-token nogmaals voordat een portfolio-API-aanroep de D1-binding kan lezen of schrijven. Browseropslag is origin-gebonden. De private Codex Sites-app mag uitsluitend met browsercredentials via een eenvoudige, exact toegestane CORS-route naar die canonieke API schrijven; de eerste keer opent de gebruiker daarom de canonieke app in dezelfde browser en meldt zich daar via Access aan. Andere origins, localhost, `file://` en GitHub Pages kunnen de centrale versie niet gebruiken.
 
 ## Publicatieketen
 

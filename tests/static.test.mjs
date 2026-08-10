@@ -35,6 +35,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="set-backup-location"/);
   assert.match(html, /id="set-sync-status"/);
   assert.match(html, /id="set-sync-now"/);
+  assert.match(html, /id="set-sync-login"/);
   assert.match(html, /js\/backup\.js/);
   assert.match(html, /js\/cloud-sync\.js/);
   assert.match(html, /js\/portfolio-math\.js/);
@@ -76,6 +77,8 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(backup, /downloadAutomaticBackupSnapshot/);
   assert.match(backup, /preserveAutomaticBackupOnClear/);
   assert.match(cloudSync, /\/api\/portfolio/);
+  assert.match(cloudSync, /https:\/\/bapp\.grandcappu\.com/);
+  assert.match(cloudSync, /text\/plain;charset=UTF-8/);
   assert.match(cloudSync, /onPersistentChange/);
   assert.doesNotMatch(cloudSync, /portfolio\.json/i, 'Een lokaal portfoliobestand mag nooit hard in de runtime staan.');
   const bridge = fs.readFileSync(path.join(ROOT, 'scripts/local-price-bridge.mjs'), 'utf8');
@@ -103,6 +106,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
   const securityConfig = fs.readFileSync(path.join(ROOT, 'scripts/sites-security-headers.mjs'), 'utf8');
   assert.match(securityConfig, /Content-Security-Policy/);
+  assert.match(securityConfig, /https:\/\/bapp\.grandcappu\.com/);
   assert.match(securityConfig, /frame-ancestors 'none'/);
   assert.match(securityConfig, /X-Content-Type-Options/);
   assert.match(securityConfig, /Referrer-Policy/);

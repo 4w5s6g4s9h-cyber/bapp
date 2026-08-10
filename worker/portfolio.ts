@@ -8,6 +8,7 @@ const MAX_TRANSACTIONS = 25_000;
 const MAX_ASSETS = 250;
 const MAX_HISTORY_VERSIONS = 20;
 const BACKUP_SCHEMA_VERSION = 4;
+export const SITES_PORTFOLIO_ORIGIN = "https://vermogen-tracker.stephan3007.chatgpt.site";
 
 type QueryResult = { success?: boolean; meta?: { changes?: number } };
 type Query = {
@@ -45,6 +46,21 @@ function jsonResponse(payload: unknown, status = 200, headers: HeadersInit = {})
       "X-Content-Type-Options": "nosniff",
       ...headers,
     },
+  });
+}
+
+/** Alleen de privé-Sites-app mag via CORS dezelfde centrale backup benaderen. */
+function withSitesPortfolioCors(request: Request, response: Response): Response {
+  if (request.headers.get("origin") !== SITES_PORTFOLIO_ORIGIN) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", SITES_PORTFOLIO_ORIGIN);
+  headers.set("Access-Control-Allow-Credentials", "true");
+  const vary = headers.get("Vary");
+  headers.set("Vary", vary ? `${vary}, Origin` : "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
   });
 }
 
@@ -187,9 +203,14 @@ async function parseWritePayload(request: Request): Promise<{
   force: boolean;
 } | Response> {
   const requestUrl = new URL(request.url);
-  if (request.headers.get("origin") !== requestUrl.origin) return jsonResponse({ error: "Origin geweigerd." }, 403);
-  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
-    return jsonResponse({ error: "JSON vereist." }, 415);
+  const origin = request.headers.get("origin") || "";
+  const canonicalWrite = request.method === "PUT" && origin === requestUrl.origin;
+  const sitesWrite = request.method === "POST" && origin === SITES_PORTFOLIO_ORIGIN;
+  if (!canonicalWrite && !sitesWrite) return jsonResponse({ error: "Origin of methode geweigerd." }, 403);
+  const contentType = request.headers.get("content-type") || "";
+  const expectedContentType = sitesWrite ? /^text\/plain(?:\s*;|$)/i : /^application\/json(?:\s*;|$)/i;
+  if (!expectedContentType.test(contentType)) {
+    return jsonResponse({ error: sitesWrite ? "Tekstpayload vereist." : "JSON vereist." }, 415);
   }
   const declaredLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_PORTFOLIO_BYTES) {
@@ -216,34 +237,35 @@ export async function handlePortfolioRequest(
   env: PortfolioEnv,
   authenticate: Authenticator = requireCloudflareAccess,
 ): Promise<Response> {
-  if (request.method !== "GET" && request.method !== "PUT") {
-    return jsonResponse({ error: "Method Not Allowed" }, 405, { Allow: "GET, PUT" });
+  const respond = (response: Response) => withSitesPortfolioCors(request, response);
+  if (request.method !== "GET" && request.method !== "PUT" && request.method !== "POST") {
+    return respond(jsonResponse({ error: "Method Not Allowed" }, 405, { Allow: "GET, PUT, POST" }));
   }
 
   const identity = await authenticate(request, env);
-  if (isResponse(identity)) return identity;
+  if (isResponse(identity)) return respond(identity);
   const database = env.PORTFOLIO_DB;
-  if (!database) return jsonResponse({ error: "Centrale portefeuilleopslag is nog niet beschikbaar." }, 503);
+  if (!database) return respond(jsonResponse({ error: "Centrale portefeuilleopslag is nog niet beschikbaar." }, 503));
 
   if (request.method === "GET") {
     try {
       const stored = await readPortfolio(database, identity.subject);
-      if (!stored) return jsonResponse({ portfolio: null, revision: 0, updatedAt: null, hash: null });
+      if (!stored) return respond(jsonResponse({ portfolio: null, revision: 0, updatedAt: null, hash: null }));
       const portfolio = JSON.parse(stored.payload_json) as unknown;
-      if (!validatePortfolioBackup(portfolio)) return jsonResponse({ error: "Centrale portefeuille is ongeldig; herstel een eerdere versie." }, 500);
-      return jsonResponse({
+      if (!validatePortfolioBackup(portfolio)) return respond(jsonResponse({ error: "Centrale portefeuille is ongeldig; herstel een eerdere versie." }, 500));
+      return respond(jsonResponse({
         portfolio,
         revision: stored.revision,
         updatedAt: stored.updated_at,
         hash: stored.payload_hash,
-      }, 200, { ETag: `"${stored.revision}"` });
+      }, 200, { ETag: `"${stored.revision}"` }));
     } catch {
-      return jsonResponse({ error: "Centrale portefeuille is tijdelijk niet bereikbaar." }, 503);
+      return respond(jsonResponse({ error: "Centrale portefeuille is tijdelijk niet bereikbaar." }, 503));
     }
   }
 
   const input = await parseWritePayload(request);
-  if (input instanceof Response) return input;
+  if (input instanceof Response) return respond(input);
   const serialized = JSON.stringify(input.portfolio);
   try {
     const payloadHash = await sha256(serialized);
@@ -258,16 +280,16 @@ export async function handlePortfolioRequest(
     );
     if (!saved) {
       const current = await readPortfolio(database, identity.subject);
-      return jsonResponse({
+      return respond(jsonResponse({
         error: "Er bestaat al een nieuwere versie op een ander apparaat.",
         revision: current?.revision ?? 0,
         updatedAt: current?.updated_at ?? null,
-      }, 409);
+      }, 409));
     }
-    return jsonResponse({ revision: saved.revision, updatedAt: saved.updated_at, hash: saved.payload_hash }, 200, {
+    return respond(jsonResponse({ revision: saved.revision, updatedAt: saved.updated_at, hash: saved.payload_hash }, 200, {
       ETag: `"${saved.revision}"`,
-    });
+    }));
   } catch {
-    return jsonResponse({ error: "Centrale portefeuille kon niet worden opgeslagen." }, 503);
+    return respond(jsonResponse({ error: "Centrale portefeuille kon niet worden opgeslagen." }, 503));
   }
 }
