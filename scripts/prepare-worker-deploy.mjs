@@ -20,11 +20,18 @@ const migrationsSource = path.join(root, 'migrations');
 const migrationsDestination = path.join(root, 'dist', 'server', 'migrations');
 
 const hostname = process.env.BAPP_HOSTNAME || 'bapp.grandcappu.com';
+const sitesSyncHostname = process.env.BAPP_SITES_SYNC_HOSTNAME || `sync.${hostname}`;
 assert.match(
   hostname,
   /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/,
   `BAPP_HOSTNAME is geen geldige hostnaam: ${hostname}`,
 );
+assert.match(
+  sitesSyncHostname,
+  /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/,
+  `BAPP_SITES_SYNC_HOSTNAME is geen geldige hostnaam: ${sitesSyncHostname}`,
+);
+assert.notEqual(sitesSyncHostname, hostname, 'De synchronisatie-host moet van de canonieke apphost verschillen.');
 
 let raw;
 try {
@@ -58,7 +65,10 @@ await fs.cp(migrationsSource, migrationsDestination, { recursive: true, derefere
 
 // custom_domain laat Cloudflare zelf de DNS-record en het certificaat beheren;
 // een gewone route zou een handmatig CNAME-record vereisen.
-config.routes = [{ pattern: hostname, custom_domain: true }];
+config.routes = [
+  { pattern: hostname, custom_domain: true },
+  { pattern: sitesSyncHostname, custom_domain: true },
+];
 
 await fs.writeFile(configPath, JSON.stringify(config));
-console.log(`Workerdeploy voorbereid: ${config.name} → https://${hostname} met centrale portfolio-opslag.`);
+console.log(`Workerdeploy voorbereid: ${config.name} → https://${hostname} en https://${sitesSyncHostname}.`);

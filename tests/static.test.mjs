@@ -35,6 +35,7 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(html, /id="set-backup-location"/);
   assert.match(html, /id="set-sync-status"/);
   assert.match(html, /id="set-sync-now"/);
+  assert.match(html, /id="set-sync-login"/);
   assert.match(html, /js\/backup\.js/);
   assert.match(html, /js\/cloud-sync\.js/);
   assert.match(html, /js\/portfolio-math\.js/);
@@ -76,6 +77,11 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(backup, /downloadAutomaticBackupSnapshot/);
   assert.match(backup, /preserveAutomaticBackupOnClear/);
   assert.match(cloudSync, /\/api\/portfolio/);
+  assert.match(cloudSync, /https:\/\/bapp\.grandcappu\.com/);
+  assert.match(cloudSync, /https:\/\/sync\.bapp\.grandcappu\.com/);
+  assert.match(cloudSync, /vermogen_sites_sync_token_v1/);
+  assert.match(cloudSync, /cloudSyncCredentials[\s\S]*?'omit'/);
+  assert.match(cloudSync, /text\/plain;charset=UTF-8/);
   assert.match(cloudSync, /onPersistentChange/);
   assert.doesNotMatch(cloudSync, /portfolio\.json/i, 'Een lokaal portfoliobestand mag nooit hard in de runtime staan.');
   const bridge = fs.readFileSync(path.join(ROOT, 'scripts/local-price-bridge.mjs'), 'utf8');
@@ -102,7 +108,10 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
 
   const worker = fs.readFileSync(path.join(ROOT, 'worker/index.ts'), 'utf8');
   const securityConfig = fs.readFileSync(path.join(ROOT, 'scripts/sites-security-headers.mjs'), 'utf8');
+  const deployConfig = fs.readFileSync(path.join(ROOT, 'scripts/prepare-worker-deploy.mjs'), 'utf8');
+  const sitesTokenMigration = fs.readFileSync(path.join(ROOT, 'migrations/0002_sites_sync_tokens.sql'), 'utf8');
   assert.match(securityConfig, /Content-Security-Policy/);
+  assert.match(securityConfig, /https:\/\/sync\.bapp\.grandcappu\.com/);
   assert.match(securityConfig, /frame-ancestors 'none'/);
   assert.match(securityConfig, /X-Content-Type-Options/);
   assert.match(securityConfig, /Referrer-Policy/);
@@ -120,7 +129,13 @@ test('publieke shell heeft CSP, geen externe fonts en consistente cacheversie', 
   assert.match(worker, /handleAlphaSessionRequest\(request, env\)/);
   assert.match(worker, /handleMarketChartRequest\(request\)/);
   assert.match(worker, /handlePortfolioRequest\(request, env\)/);
+  assert.match(worker, /handleSitesPortfolioAuthorizationRequest\(request, env\)/);
+  assert.match(worker, /handleSitesPortfolioRequest\(request, env\)/);
   assert.match(worker, /Cache-Control["'], ["']no-cache/);
+  assert.match(deployConfig, /BAPP_SITES_SYNC_HOSTNAME/);
+  assert.match(deployConfig, /sitesSyncHostname/);
+  assert.match(sitesTokenMigration, /portfolio_site_tokens/);
+  assert.match(sitesTokenMigration, /token_hash TEXT PRIMARY KEY/);
 
   const alphaRoute = fs.readFileSync(path.join(ROOT, 'worker/alpha-vantage.ts'), 'utf8');
   assert.match(alphaRoute, /ALPHA_VANTAGE_API_KEY/);

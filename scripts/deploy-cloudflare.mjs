@@ -27,7 +27,11 @@ function run(command, args, env) {
 const databaseId = dryRun
   ? String(process.env.BAPP_PORTFOLIO_D1_DATABASE_ID || localDatabaseId)
   : await ensurePortfolioD1();
-const env = { ...process.env, BAPP_PORTFOLIO_D1_DATABASE_ID: databaseId };
+const env = {
+  ...process.env,
+  BAPP_PORTFOLIO_D1_DATABASE_ID: databaseId,
+  WRANGLER_LOG_PATH: process.env.WRANGLER_LOG_PATH || path.join(root, '.wrangler', 'wrangler.log'),
+};
 
 await run(process.execPath, [npmCli, 'run', 'build:sites:artifact'], env);
 await run(process.execPath, [path.join(root, 'scripts', 'prepare-worker-deploy.mjs')], env);
